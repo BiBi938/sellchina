@@ -1,0 +1,150 @@
+// 무료 번역 방식: 내 PC의 EasyOCR 서버(ocr-server/)로 글자를 읽고, 크롬 내장 번역(Translator API)으로 번역한다.
+// 결과 형태는 llm.js의 translateImage와 같다: {lines:[{src,ko}], prices_yuan:[{label,value}]}
+// 오류는 llm.js의 LlmError를 그대로 쓴다. (sidepanel.html에서 llm.js를 먼저 불러온다)
+
+const DEFAULT_OCR_URL = "http://127.0.0.1:8765";
+const OCR_TIMEOUT_MS = 120000; // CPU에서 큰 이미지는 수십 초 걸릴 수 있다
+const HAN_RE = /[一-鿿]/;
+
+let translatorPromise = null; // 번역기는 한 번 만들어 계속 쓴다
+
+/**
+ * 크롬 내장 번역기(중국어 → 한국어)를 준비한다.
+ * 처음에는 번역 모델을 내려받아야 할 수 있는데, 이때는 사용자 클릭 직후에 불러야 한다.
+ * 그래서 버튼 클릭 핸들러에서 다른 await보다 먼저 호출한다.
+ * @param {(msg: string) => void} [onStatus]
+ */
+function prepareTranslator(onStatus) {
+  if (translatorPromise) return translatorPromise;
+  translatorPromise = (async () => {
+    if (!("Translator" in self)) {
+      throw new LlmError("TRANSLATOR", "크롬 내장 번역을 쓸 수 없습니다 — PC용 크롬 138 이상이 필요합니다");
+    }
+    const opts = { sourceLanguage: "zh", targetLanguage: "ko" };
+    const availability = await Translator.availability(opts);
+    if (availability === "unavailable") {
+      throw new LlmError("TRANSLATOR", "이 PC의 크롬에서는 중국어→한국어 내장 번역을 쓸 수 없습니다");
+    }
+    return Translator.create({
+      ...opts,
+      monitor(m) {
+        m.addEventListener("downloadprogress", (e) => {
+          onStatus?.(`번역 모델 내려받는 중... ${Math.round(e.loaded * 100)}% (처음 한 번만)`);
+        });
+      },
+    });
+  })();
+  // 실패하면 다음 클릭 때 다시 시도할 수 있게 비운다
+  translatorPromise.catch(() => (translatorPromise = null));
+  return translatorPromise;
+}
+
+/**
+ * 여러 줄을 중국어 → 한국어로 번역한다. 한자가 없는 줄은 그대로 둔다. (크롬 내장 번역, 무료, PC 안에서 처리)
+ * 무료 방식의 사진 글자와 [페이지 글자] 번역에 함께 쓴다.
+ * @param {string[]} lines
+ * @param {(msg: string) => void} [onStatus]
+ */
+async function translateZhToKo(lines, onStatus) {
+  const translator = await prepareTranslator(onStatus);
+  const out = [];
+  for (const line of lines) {
+    // 용어집(glossary.js)으로 은어·업계 용어를 먼저 바꿔 두고, 남은 중국어만 번역한다
+    const pre = typeof applyGlossary === "function" ? applyGlossary(line) : line;
+    out.push(HAN_RE.test(pre) ? await translator.translate(pre) : pre);
+  }
+  return out;
+}
+
+/** OCR 서버가 켜져 있는지 확인한다. */
+async function checkOcrServer(serverUrl) {
+  try {
+    const res = await fetch(`${serverUrl}/health`, { signal: AbortSignal.timeout(3000) });
+    if (!res.ok) return false;
+    const data = await res.json();
+    return data.ocr === true;
+  } catch {
+    return false;
+  }
+}
+
+/** OCR 서버로 이미지를 보내 줄 단위 글자를 받는다. */
+async function ocrImage(base64Png, serverUrl) {
+  let res;
+  try {
+    res = await fetch(`${serverUrl}/ocr`, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ image: base64Png }),
+      signal: AbortSignal.timeout(OCR_TIMEOUT_MS),
+    });
+  } catch (err) {
+    console.error("OCR 서버 연결 실패:", err);
+    if (err?.name === "TimeoutError") {
+      throw new LlmError("OCR_SERVER", "OCR이 너무 오래 걸립니다 — 더 작은 영역으로 다시 시도하세요");
+    }
+    throw new LlmError("OCR_SERVER", "OCR 서버가 꺼져 있습니다 — ocr-server 폴더의 OCR서버_켜기.bat을 실행하세요");
+  }
+  if (!res.ok) {
+    const text = await res.text().catch(() => "");
+    console.error(`OCR 서버 오류 ${res.status}:`, text);
+    throw new LlmError("OCR_SERVER", `OCR 실패 (${res.status}) — 잠시 후 다시 시도하세요`, { status: res.status });
+  }
+  const data = await res.json();
+  return Array.isArray(data.lines) ? data.lines.map(String) : [];
+}
+
+/**
+ * OCR이 ¥를 비슷한 글자(半, 羊, Y)로 잘못 읽는 경우가 많아, 숫자 바로 앞에 있으면 ¥로 고친다.
+ * (예: "到手价 半168" → "到手价 ¥168")
+ */
+function fixYuanSign(line) {
+  return line.replace(/(^|[\s价:：])[半羊Yy]\s*(?=\d)/g, "$1¥");
+}
+
+/**
+ * 줄에서 위안화 가격을 찾는다. "¥168", "￥168.5", "168元", "168块" 형태.
+ * 항목 이름은 그 줄의 번역문에서 가격 부분을 뺀 것으로 한다.
+ */
+function extractPrices(lines) {
+  const prices = [];
+  const priceRe = /[¥￥]\s*(\d+(?:\.\d+)?)|(\d+(?:\.\d+)?)\s*(?:元|块)/g;
+  for (const { src, ko } of lines) {
+    for (const m of src.matchAll(priceRe)) {
+      const value = Number(m[1] ?? m[2]);
+      if (!Number.isFinite(value) || value <= 0) continue;
+      const label =
+        ko
+          .replace(/[¥￥]\s*\d+(?:\.\d+)?|\d+(?:\.\d+)?\s*(?:元|위안|块)/g, "")
+          .replace(/[\s:：,，]+$/g, "")
+          .trim() || "가격";
+      prices.push({ label, value });
+    }
+  }
+  return prices;
+}
+
+/**
+ * 무료 방식으로 이미지 속 글자를 읽고 번역한다.
+ * @param {string} base64Png
+ * @param {string} serverUrl
+ * @param {(msg: string) => void} [onStatus]
+ */
+async function translateImageFree(base64Png, serverUrl, onStatus) {
+  const url = (serverUrl || DEFAULT_OCR_URL).replace(/\/+$/, "");
+  // 번역기 준비를 먼저 시작해 둔다 (클릭 직후여야 모델 내려받기가 허용됨)
+  const translatorReady = prepareTranslator(onStatus);
+  translatorReady.catch(() => {}); // 처리하지 않은 거부 경고 방지 (아래에서 await로 처리)
+
+  onStatus?.("글자 읽는 중... (OCR)");
+  const rawLines = (await ocrImage(base64Png, url)).map(fixYuanSign);
+
+  const lines = [];
+  if (rawLines.length > 0) {
+    await translatorReady;
+    onStatus?.("번역 중...");
+    const ko = await translateZhToKo(rawLines, onStatus);
+    rawLines.forEach((src, i) => lines.push({ src, ko: ko[i] }));
+  }
+  return { lines, prices_yuan: extractPrices(lines) };
+}

@@ -1,0 +1,20 @@
+<!doctype html><html><head><meta charset="utf-8">
+<script>
+window.__sent = []; window.__listeners = [];
+window.chrome = { runtime: { id: 'ext',
+  sendMessage: async (m) => { window.__sent.push(m);
+    if (m.type === 'TRANSLATE_TEXTS') return { ko: m.texts.map((t) => '[KO]' + t) };
+    return { ok: true }; },
+  onMessage: { addListener: (f) => window.__listeners.push(f) } } };
+window.__send = (m) => new Promise((r) => window.__listeners.forEach((f) => f(m, {}, r)));
+</script>
+<script src="{{ROOT}}/content.js"></script></head>
+<body>
+  <h1>全新未拆封</h1>
+  <p>  价格 ¥168  </p>
+  <p>Korean 한국어 only</p>
+  <script>var x = "脚本里的中文";</script>
+  <input id="inp" value="输入框">
+  <textarea id="ta">文本框</textarea>
+  <div id="list"></div>
+</body></html>

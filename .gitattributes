@@ -1,0 +1,5 @@
+# 줄바꿈: 저장소에는 LF, 배치 파일은 Windows가 읽을 수 있게 항상 CRLF
+* text=auto
+*.bat text eol=crlf
+*.txt text eol=crlf
+*.png binary

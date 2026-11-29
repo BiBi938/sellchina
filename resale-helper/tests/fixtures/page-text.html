@@ -1,0 +1,28 @@
+<!doctype html><html><head><meta charset="utf-8">
+<style>html,body{margin:0;height:100%;overflow:hidden;font:16px sans-serif}
+div{position:fixed}</style>
+<script>
+const orig = Element.prototype.attachShadow;
+Element.prototype.attachShadow = function (o) { const s = orig.call(this, { ...o, mode: 'open' }); window.__shadow = s; return s; };
+window.__sent = []; window.__listeners = [];
+window.chrome = { runtime: { id: 'ext',
+  sendMessage: async (m) => { window.__sent.push(m); return { ok: true }; },
+  onMessage: { addListener: (f) => window.__listeners.push(f) } } };
+window.__send = (m) => window.__listeners.forEach((f) => f(m, {}, () => {}));
+</script>
+<script src="{{ROOT}}/content.js"></script></head>
+<body>
+  <!-- 박스: x 100~500, y 100~400 -->
+  <div style="left:120px;top:120px">상품 설명: 새 제품 미개봉</div>
+  <div style="left:120px;top:160px">사이즈   M,
+     가슴둘레 52cm</div>
+  <div style="left:450px;top:200px;white-space:nowrap">경계에 걸친 글자</div>
+  <div style="left:700px;top:600px">박스 밖 댓글</div>
+  <div style="left:10px;top:10px">박스 밖 메뉴</div>
+  <div style="left:120px;top:240px;display:none">숨김 display none</div>
+  <div style="left:120px;top:260px;visibility:hidden">숨김 visibility hidden</div>
+  <div style="left:120px;top:280px;opacity:0">숨김 opacity 0</div>
+  <div style="left:120px;top:300px;width:0;height:0;overflow:hidden">크기 0</div>
+  <div style="left:120px;top:320px"><script>/* 스크립트 글자 */</script><style>.x{}</style></div>
+  <div style="left:120px;top:340px">   </div>
+</body></html>

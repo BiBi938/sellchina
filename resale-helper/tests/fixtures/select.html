@@ -1,0 +1,15 @@
+<!doctype html><html><head><meta charset="utf-8">
+<style>html,body{margin:0;height:100%;overflow:hidden;background:#fff}
+#target{position:fixed;left:100px;top:120px;width:412px;height:286px;background:rgb(0,0,255)}</style>
+<script>
+// 테스트용: 확장 API 흉내 + closed Shadow DOM을 열어서 검사할 수 있게 함
+const orig = Element.prototype.attachShadow;
+Element.prototype.attachShadow = function (o) { const s = orig.call(this, { ...o, mode: 'open' }); window.__shadow = s; return s; };
+window.__sent = []; window.__listeners = [];
+window.chrome = { runtime: {
+  sendMessage: async (m) => { window.__sent.push(m); return { ok: true }; },
+  onMessage: { addListener: (f) => window.__listeners.push(f) } } };
+window.__send = (m) => window.__listeners.forEach((f) => f(m, {}, () => {}));
+</script>
+<script src="{{ROOT}}/content.js"></script></head>
+<body><div id="target"></div></body></html>

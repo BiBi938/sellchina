@@ -1,0 +1,188 @@
+<!doctype html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8">
+  <title>번역·마진 도우미</title>
+  <link rel="stylesheet" href="sidepanel.css">
+</head>
+<body>
+  <header class="top">
+    <h1>번역·마진 도우미</h1>
+    <div class="top-buttons">
+      <button id="btn-select" class="primary">영역 선택</button>
+      <!-- 크롬 번역이 안 먹히는 사이트용. 기본은 꺼짐, 누를 때만 켜짐 -->
+      <button id="btn-page-translate" class="toggle" aria-pressed="false" title="크롬 번역이 안 되는 사이트에서 페이지의 중국어를 한국어로 바꿉니다">페이지 번역</button>
+    </div>
+    <p id="status" class="status">[영역 선택]을 누르고 페이지에서 드래그하세요</p>
+    <div id="top-error" class="error" hidden></div>
+  </header>
+
+  <main>
+    <!-- 마진 계산 (F4, LLM 호출 없음) -->
+    <section class="margin" id="margin">
+      <div class="margin-head">
+        <h2>마진 계산</h2>
+        <select id="preset-select" title="저장한 설정 불러오기">
+          <option value="">저장한 설정 불러오기</option>
+        </select>
+      </div>
+
+      <label class="yuan-row">
+        <span>상품가</span>
+        <span class="yuan-input"><span class="unit">¥</span><input id="yuan" type="number" min="0" step="0.01" placeholder="위안"></span>
+      </label>
+      <div id="price-choices" class="price-choices" hidden></div>
+
+      <div class="cost-inputs">
+        <label>환율 <input data-key="rate" type="number" min="0" step="0.1"><span>원/위안</span></label>
+        <label>카드 수수료 <input data-key="cardFeeRate" type="number" min="0" step="0.1"><span>%</span></label>
+        <label>중국 내 배송비 <input data-key="cnShipping" type="number" min="0" step="0.1"><span>위안</span></label>
+        <label>실무게 <input id="ship-weight" type="number" min="0" step="0.1" placeholder="kg"><span>kg</span></label>
+        <div class="dims">
+          <span>박스 크기</span>
+          <input id="ship-w" type="number" min="0" step="1" placeholder="가로">
+          <span>×</span>
+          <input id="ship-l" type="number" min="0" step="1" placeholder="세로">
+          <span>×</span>
+          <input id="ship-h" type="number" min="0" step="1" placeholder="높이">
+          <span>cm</span>
+        </div>
+        <label class="check vol-check"><input id="ship-volume-on" type="checkbox"> 부피무게 적용 (실무게와 비교해 큰 값으로)</label>
+        <label class="wide">배송 요금 <select id="ship-rate" title="배송 요금표와 요금 종류"></select></label>
+        <label>배대지→국내 배송비 <input data-key="forwarderFee" type="number" min="0" step="100"><span>원</span></label>
+        <small id="ship-msg" class="ship-msg">무게나 박스 크기를 넣으면 요금표에서 배송비를 찾아 넣습니다</small>
+        <label>기타 비용 <input data-key="otherCost" type="number" min="0" step="100"><span>원</span></label>
+        <label>판매 사이트 수수료 <input data-key="feeRate" type="number" min="0" step="0.1"><span>%</span></label>
+        <label>목표 마진율 <input data-key="marginRate" type="number" min="0" step="0.5"><span>%</span></label>
+        <label>판매가 올림 단위 <input data-key="roundUnit" type="number" min="1" step="100"><span>원</span></label>
+      </div>
+
+      <!-- 관부가세 예상 (총원가에 포함) -->
+      <div class="cost-inputs customs">
+        <div class="customs-head">
+          <label class="check"><input data-key="customsOn" type="checkbox"> 관부가세 예상액을 총원가에 포함</label>
+          <a href="https://www.customs.go.kr/kcs/ad/tax/BuyTaxCalculation.do?mi=2853" target="_blank" rel="noopener" title="관세청 해외직구물품 예상세액 조회">관세청 조회 ↗</a>
+        </div>
+        <label class="wide">품목 <select id="customs-category"></select></label>
+        <label>관세율 <input data-key="customsRate" type="number" min="0" step="0.5"><span>%</span></label>
+        <label>달러 환율 <input data-key="usdRate" type="number" min="0" step="0.1" placeholder="원/달러"><span>원/$</span></label>
+        <div class="usd-fetch">
+          <button id="btn-usd-fetch" class="mini">관세청 과세환율 불러오기</button>
+          <small id="usd-msg"></small>
+        </div>
+        <label>면세 한도 <input data-key="dutyFreeUsd" type="number" min="0" step="1"><span>달러</span></label>
+        <p id="customs-result" class="customs-result"></p>
+      </div>
+
+      <div id="margin-error" class="error" hidden></div>
+      <div id="margin-warning" class="warn" hidden></div>
+
+      <dl id="margin-result" class="margin-result" hidden>
+        <dt>총원가</dt><dd><span id="r-total"></span><small id="r-total-detail"></small></dd>
+        <dt>판매 수수료</dt><dd id="r-fee"></dd>
+        <dt>순이익</dt><dd id="r-profit"></dd>
+        <dt>판매가</dt>
+        <dd class="sale-price">
+          <span class="sale-input"><input id="sale-price" type="number" min="0" step="100"><span>원</span></span>
+          <small id="r-recommend"></small>
+        </dd>
+        <dt>실제 마진율</dt><dd id="r-margin" class="big"></dd>
+      </dl>
+
+      <div class="preset-save">
+        <input id="preset-name" type="text" placeholder="설정 이름 (예: 번개장터 + 배대지A)">
+        <button id="btn-preset-save">설정 저장</button>
+        <button id="btn-preset-delete" class="link" hidden>선택한 설정 삭제</button>
+      </div>
+      <p id="preset-msg" class="hint"></p>
+    </section>
+
+    <!-- 결과 카드: [분석]할 때마다 맨 위에 추가된다 -->
+    <div id="cards" class="cards"></div>
+  </main>
+
+  <details class="settings" id="settings">
+    <summary>설정</summary>
+
+    <fieldset class="engine">
+      <legend>번역 방식</legend>
+      <label class="radio">
+        <input type="radio" name="engine" value="free" checked>
+        무료 — EasyOCR + 크롬 번역
+      </label>
+      <label class="radio">
+        <input type="radio" name="engine" value="claude">
+        Claude — API 키 필요, 고품질
+      </label>
+    </fieldset>
+
+    <div id="free-settings">
+      <label for="ocr-url">OCR 서버 주소</label>
+      <div class="row">
+        <input id="ocr-url" type="text" placeholder="http://127.0.0.1:8765">
+        <button id="btn-check-ocr">연결 확인</button>
+      </div>
+      <p id="ocr-msg" class="hint">ocr-server 폴더의 OCR서버_켜기.bat을 먼저 실행하세요</p>
+    </div>
+
+    <div id="claude-settings" hidden>
+      <label for="api-key">Claude API 키</label>
+      <div class="row">
+        <input id="api-key" type="password" autocomplete="off" placeholder="sk-ant-...">
+        <button id="btn-save-key">저장</button>
+      </div>
+      <p id="key-msg" class="hint"></p>
+    </div>
+
+    <fieldset class="ship-tables">
+      <legend>배송 요금표</legend>
+      <p class="hint">배대지 사이트의 요금표를 그대로 복사해 붙여 넣으세요. 숫자로 시작하는 줄만 읽습니다
+        (<code>무게(kg) 요금1 요금2 …</code>, 쉼표·머리글은 상관없음).</p>
+      <select id="ship-table-list" size="3"></select>
+      <button id="btn-ship-table-delete" class="link">선택한 요금표 삭제</button>
+      <input id="ship-table-name" type="text" placeholder="요금표 이름 (예: ○○배대지 항공)">
+      <input id="ship-table-divisor" type="number" min="0" step="1" placeholder="부피무게 나눗수 (예: 5000, 6000 — 비우면 부피무게 안 씀)">
+      <textarea id="ship-table-text" rows="5" spellcheck="false" placeholder="0.50    12,105    11,741&#10;1.00    13,450    13,046&#10;..."></textarea>
+      <button id="btn-ship-table-add">요금표 추가</button>
+      <p id="ship-table-msg" class="hint"></p>
+    </fieldset>
+
+    <fieldset class="customs-key">
+      <legend>관세청 과세환율 API 키</legend>
+      <p class="hint">공공데이터포털(<a href="https://www.data.go.kr" target="_blank" rel="noopener">data.go.kr</a>)에서
+        <b>관세청_관세환율정보</b>를 활용신청하면 받는 일반 인증키(Decoding 또는 Encoding 아무거나)를 넣으세요.
+        넣어 두면 패널을 열 때 이번 주 과세환율(달러)을 자동으로 불러옵니다.</p>
+      <div class="row">
+        <input id="customs-key" type="password" autocomplete="off" placeholder="공공데이터포털 인증키">
+        <button id="btn-customs-key-save">저장</button>
+      </div>
+      <p id="customs-key-msg" class="hint"></p>
+    </fieldset>
+
+    <fieldset class="glossary">
+      <legend>용어집 (은어·업계 용어)</legend>
+      <p class="hint">한 줄에 하나씩: <code>원문1 / 원문2 : 번역 | 설명</code> — 설명은 없어도 됩니다. <code>#</code>으로 시작하면 메모.<br>
+        번역할 때 먼저 이 말로 바꾸고, 결과 카드에 뜻을 보여줍니다.<br>
+        <code>[설명만]</code>: 일반 단어와 겹치는 말(예: 皮肤 = 스킨/피부)은 번역문은 그대로 두고 뜻만 보여줌<br>
+        <code>出~ : ~ 판매</code>: <code>~</code> 자리에 다른 용어가 들어가는 조합 규칙 (出娃衣 → 인형 옷 판매)</p>
+      <textarea id="glossary-text" rows="10" spellcheck="false"></textarea>
+      <div class="row glossary-buttons">
+        <button id="btn-glossary-save">용어집 저장</button>
+        <button id="btn-glossary-merge" title="기본 용어집 중 내 용어집에 없는 단어만 뒤에 추가합니다">기본 용어 합치기</button>
+      </div>
+      <p id="glossary-msg" class="hint"></p>
+    </fieldset>
+
+    <button id="btn-margin-reset" class="link">마진 계산 입력값을 기본값으로 되돌리기</button>
+  </details>
+
+  <script src="glossary-data.js"></script>
+  <script src="glossary.js"></script>
+  <script src="shipping-data.js"></script>
+  <script src="shipping.js"></script>
+  <script src="margin.js"></script>
+  <script src="llm.js"></script>
+  <script src="free-ocr.js"></script>
+  <script src="sidepanel.js"></script>
+</body>
+</html>

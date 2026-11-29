@@ -1,0 +1,17 @@
+# Python (무료 OCR 서버)
+__pycache__/
+*.pyc
+resale-helper/ocr-server/.venv/
+
+# 테스트 임시 파일 (예전 위치)
+resale-helper/tests/.tmp/
+
+# Windows / 편집기
+Thumbs.db
+desktop.ini
+.vscode/
+.idea/
+
+# 비밀 정보가 들어갈 수 있는 파일
+.env
+*.key

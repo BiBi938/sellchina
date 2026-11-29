@@ -1,0 +1,324 @@
+* { box-sizing: border-box; }
+
+body {
+  margin: 0;
+  font-family: "Malgun Gothic", "Apple SD Gothic Neo", system-ui, sans-serif;
+  font-size: 14px;
+  color: #222;
+  background: #f6f7f9;
+  display: flex;
+  flex-direction: column;
+  min-height: 100vh;
+}
+
+h1 { font-size: 16px; margin: 0 0 10px; }
+
+.top {
+  padding: 12px;
+  background: #fff;
+  border-bottom: 1px solid #e3e5e8;
+  position: sticky;
+  top: 0;
+}
+
+button {
+  font: inherit;
+  padding: 6px 12px;
+  border: 1px solid #c9ccd1;
+  border-radius: 6px;
+  background: #fff;
+  cursor: pointer;
+}
+button:disabled { opacity: 0.5; cursor: not-allowed; }
+button.primary {
+  width: 100%;
+  padding: 10px;
+  background: #d93025;
+  border-color: #d93025;
+  color: #fff;
+  font-weight: bold;
+}
+
+.status { margin: 8px 0 0; color: #555; font-size: 13px; }
+
+main { flex: 1; padding: 12px; }
+
+.top .error { margin: 8px 0 0; }
+
+/* 마진 계산 */
+.margin {
+  background: #fff;
+  border: 1px solid #e3e5e8;
+  border-radius: 8px;
+  padding: 10px;
+  margin-bottom: 10px;
+}
+.margin h2 { font-size: 14px; margin: 0 0 8px; }
+.yuan-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.yuan-input { display: flex; align-items: center; gap: 4px; }
+.yuan-input .unit { color: #b3261e; font-weight: bold; }
+.yuan-input input {
+  width: 120px; padding: 6px 8px; border: 1px solid #c9ccd1; border-radius: 6px;
+  font: inherit; font-size: 16px; text-align: right;
+}
+.yuan-input input.flash { animation: flash 0.9s; }
+@keyframes flash { from { background: #fff4d6; } to { background: #fff; } }
+.price-choices { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
+.price-choices .label { width: 100%; font-size: 12px; color: #666; }
+.price-choices button { font-size: 12px; padding: 4px 8px; }
+.price-choices button.selected { border-color: #d93025; color: #d93025; }
+.margin .error { margin-top: 8px; }
+.margin-result {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: 4px 12px;
+  margin: 10px 0 0;
+  padding-top: 8px;
+  border-top: 1px dashed #ddd;
+}
+.margin-result dt { color: #666; font-size: 13px; }
+.margin-result dd { margin: 0; text-align: right; font-variant-numeric: tabular-nums; }
+
+.margin-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 8px; }
+.margin-head h2 { margin: 0; }
+.margin-head select { max-width: 60%; font: inherit; font-size: 12px; padding: 3px 4px; border: 1px solid #c9ccd1; border-radius: 4px; }
+
+.cost-inputs { margin-top: 8px; padding-top: 4px; border-top: 1px solid #f0f1f3; }
+.cost-inputs label {
+  display: grid;
+  grid-template-columns: 1fr 90px 46px;
+  align-items: center;
+  gap: 6px;
+  margin: 5px 0 0;
+  font-size: 13px;
+}
+.cost-inputs input { padding: 4px 6px; border: 1px solid #c9ccd1; border-radius: 4px; font: inherit; text-align: right; min-width: 0; }
+.cost-inputs span { font-size: 12px; color: #666; }
+
+.margin .warn { margin-top: 8px; }
+.margin-result dd small { display: block; font-size: 11px; color: #999; }
+.sale-input { display: inline-flex; align-items: center; gap: 4px; }
+.sale-input input {
+  width: 110px; padding: 4px 6px; border: 1px solid #c9ccd1; border-radius: 4px;
+  font: inherit; font-size: 16px; font-weight: bold; text-align: right;
+}
+.sale-input input.override { border-color: #1a73e8; background: #f3f8ff; }
+.margin-result dd.red { color: #d93025; font-weight: bold; }
+.margin-result dd.big { font-size: 18px; font-weight: bold; color: #222; }
+.margin-result dd.big.red { color: #d93025; }
+button.mini { font-size: 11px; padding: 1px 6px; margin-left: 4px; }
+
+.preset-save { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 10px; padding-top: 8px; border-top: 1px dashed #ddd; }
+.preset-save input { flex: 1; min-width: 0; padding: 5px 8px; border: 1px solid #c9ccd1; border-radius: 6px; font: inherit; font-size: 13px; }
+
+button.link { border: none; background: none; color: #1a73e8; padding: 6px 0 0; font-size: 12px; }
+.settings > button.link { display: block; margin-top: 10px; }
+
+/* 배송 요금표 */
+.ship-msg { display: block; font-size: 11px; color: #666; margin: 2px 0 0; text-align: right; }
+.dims { display: grid; grid-template-columns: 1fr 44px auto 44px auto 44px 22px; align-items: center; gap: 3px; margin: 5px 0 0; font-size: 13px; }
+.dims input { padding: 4px 3px; border: 1px solid #c9ccd1; border-radius: 4px; font: inherit; font-size: 12px; text-align: right; min-width: 0; }
+.dims span:not(:first-child) { font-size: 12px; color: #666; text-align: center; }
+.cost-inputs .dims > span:first-child { font-size: 13px; color: inherit; }
+.cost-inputs label.vol-check { display: flex; align-items: center; gap: 4px; margin: 4px 0 0; font-size: 12px; color: #555; }
+.cost-inputs label.vol-check input { margin: 0; }
+.ship-msg .ref { display: block; color: #b06000; }
+.ship-msg.bad { color: #b3261e; }
+.cost-inputs input.auto { background: #f3f8ff; border-color: #1a73e8; }
+.cost-inputs select#ship-rate { font: inherit; font-size: 12px; padding: 3px 2px; border: 1px solid #c9ccd1; border-radius: 4px; min-width: 0; width: 100%; }
+.ship-tables { border: 1px solid #e3e5e8; border-radius: 6px; margin: 10px 0 0; padding: 6px 10px 10px; }
+.ship-tables legend { font-size: 13px; padding: 0 4px; }
+.ship-tables code { background: #f3f4f6; padding: 0 3px; border-radius: 3px; font-size: 11px; }
+.ship-tables select, .ship-tables input, .ship-tables textarea {
+  display: block; width: 100%; margin-top: 6px; padding: 5px 8px; border: 1px solid #c9ccd1; border-radius: 6px; font: inherit; font-size: 12px;
+}
+.ship-tables textarea { font-family: Consolas, monospace; resize: vertical; }
+.ship-tables > button:not(.link) { margin-top: 6px; }
+
+/* 관부가세 */
+.cost-inputs.customs { background: #fafbfc; border: 1px solid #eef0f3; border-radius: 6px; padding: 4px 8px 8px; }
+.customs-head { display: flex; justify-content: space-between; align-items: center; gap: 6px; margin-top: 4px; }
+.customs-head label.check { display: flex; grid-template-columns: none; align-items: center; gap: 4px; margin: 0; font-weight: bold; }
+.customs-head a { font-size: 11px; color: #1a73e8; text-decoration: none; white-space: nowrap; }
+.cost-inputs.customs select { font: inherit; font-size: 12px; padding: 3px 2px; border: 1px solid #c9ccd1; border-radius: 4px; min-width: 0; width: 100%; }
+.cost-inputs label.wide { grid-template-columns: auto 1fr; }
+.usd-fetch { display: flex; align-items: center; gap: 6px; margin: 4px 0 0; }
+.usd-fetch small { font-size: 11px; color: #666; }
+.usd-fetch small.bad { color: #b3261e; }
+.customs-result { font-size: 12px; margin: 6px 0 0; color: #333; line-height: 1.5; }
+.customs-result .free { color: #1e7e34; font-weight: bold; }
+.customs-result .taxed { color: #b3261e; font-weight: bold; }
+.customs-key { border: 1px solid #e3e5e8; border-radius: 6px; margin: 10px 0 0; padding: 6px 10px 10px; }
+.customs-key legend { font-size: 13px; padding: 0 4px; }
+
+/* 용어집 */
+.glossary { border: 1px solid #e3e5e8; border-radius: 6px; margin: 10px 0 0; padding: 6px 10px 10px; }
+.glossary legend { font-size: 13px; padding: 0 4px; }
+.glossary code { background: #f3f4f6; padding: 0 3px; border-radius: 3px; font-size: 11px; }
+.glossary textarea {
+  width: 100%;
+  margin-top: 6px;
+  padding: 6px 8px;
+  border: 1px solid #c9ccd1;
+  border-radius: 6px;
+  font: 12px/1.6 Consolas, "Malgun Gothic", monospace;
+  resize: vertical;
+}
+.glossary-buttons { margin-top: 6px; }
+
+/* 카드의 용어 설명 */
+.terms { margin-top: 8px; padding-top: 6px; border-top: 1px solid #eef0f3; font-size: 12px; }
+.terms summary { cursor: pointer; color: #1a73e8; }
+.term-list { margin: 4px 0 0; padding-left: 16px; line-height: 1.6; }
+.term-note { color: #888; }
+
+/* 상단 버튼 */
+.top-buttons { display: flex; gap: 6px; }
+.top-buttons .primary { flex: 1; width: auto; }
+button.toggle { white-space: nowrap; font-weight: bold; }
+button.toggle[aria-pressed="true"] { background: #1a73e8; border-color: #1a73e8; color: #fff; }
+
+.card-calc { margin-top: 8px; font-size: 12px; }
+
+.cards { display: flex; flex-direction: column; gap: 10px; }
+
+.card {
+  background: #fff;
+  border: 1px solid #e3e5e8;
+  border-radius: 8px;
+  padding: 10px;
+}
+.card-head { display: flex; align-items: center; gap: 6px; margin-bottom: 8px; }
+.card-time { font-size: 12px; color: #888; }
+.card-head .engine-tag { margin-bottom: 0; }
+.card-del {
+  margin-left: auto;
+  padding: 0 8px;
+  font-size: 16px;
+  line-height: 22px;
+  border: none;
+  color: #888;
+}
+.card-del:hover { color: #b3261e; background: #fdecea; }
+.thumb {
+  display: block;
+  max-width: 100%;
+  max-height: 240px;
+  margin: 0 auto 8px;
+  border: 1px solid #e3e5e8;
+  border-radius: 4px;
+}
+.card h3 { font-size: 13px; margin: 8px 0 4px; color: #444; }
+.card-status { color: #555; font-size: 13px; margin: 4px 0; }
+
+/* 한국어 번역 전체 (줄바꿈 유지) */
+.ko-text {
+  white-space: pre-wrap;
+  word-break: keep-all;
+  overflow-wrap: anywhere;
+  line-height: 1.7;
+  font-size: 14px;
+  color: #111;
+  background: #fafbfc;
+  border: 1px solid #eef0f3;
+  border-radius: 6px;
+  padding: 8px 10px;
+  user-select: text;
+}
+.ko-text.empty { color: #888; }
+
+/* 페이지 글자 (크롬 번역 결과 그대로) */
+.page-text { margin-top: 10px; padding-top: 8px; border-top: 1px solid #eef0f3; }
+.page-text-body {
+  white-space: pre-wrap;
+  word-break: keep-all;
+  overflow-wrap: anywhere;
+  line-height: 1.6;
+  font-size: 13px;
+  color: #333;
+  max-height: 200px;
+  overflow: auto;
+  user-select: text;
+}
+.page-text-empty { font-size: 12px; color: #888; margin: 0; }
+.note { font-size: 11px; color: #666; margin-bottom: 4px; }
+.page-text-src {
+  white-space: pre-wrap;
+  font-size: 12px;
+  color: #999;
+  margin-top: 4px;
+  max-height: 160px;
+  overflow: auto;
+}
+.warn {
+  font-size: 12px;
+  color: #7a4f00;
+  background: #fff4d6;
+  border-radius: 6px;
+  padding: 6px 8px;
+  margin-bottom: 6px;
+}
+
+/* 원문 대조 (접기/펼치기) */
+.compare { margin-top: 8px; }
+.compare summary { cursor: pointer; font-size: 12px; color: #666; }
+.compare .lines { margin-top: 6px; }
+.compare .lines li .ko { color: #111; }
+.compare .lines li .src { color: #999; font-size: 12px; margin-top: 2px; }
+
+.lines { list-style: none; margin: 0; padding: 0; }
+.lines li { padding: 6px 0; border-bottom: 1px solid #f0f1f3; line-height: 1.5; }
+.lines li:last-child { border-bottom: none; }
+.lines .src { color: #888; }
+.lines .arrow { color: #bbb; margin: 0 4px; }
+.lines .ko { color: #111; }
+.lines .empty { color: #888; }
+
+.prices { margin-top: 8px; padding-top: 8px; border-top: 1px dashed #ddd; color: #b3261e; }
+
+.error {
+  color: #b3261e;
+  background: #fdecea;
+  border-radius: 6px;
+  padding: 8px;
+  margin-bottom: 8px;
+}
+
+.raw {
+  white-space: pre-wrap;
+  word-break: break-all;
+  font-size: 12px;
+  background: #f3f3f3;
+  padding: 8px;
+  border-radius: 6px;
+  max-height: 240px;
+  overflow: auto;
+}
+
+.settings {
+  background: #fff;
+  border-top: 1px solid #e3e5e8;
+  padding: 10px 12px;
+}
+.settings summary { cursor: pointer; font-weight: bold; }
+.settings label { display: block; margin: 10px 0 4px; font-size: 13px; }
+.row { display: flex; gap: 6px; }
+.row input { flex: 1; min-width: 0; padding: 6px 8px; border: 1px solid #c9ccd1; border-radius: 6px; font: inherit; }
+.hint { font-size: 12px; color: #666; margin: 6px 0 0; min-height: 1em; }
+.hint.ok { color: #1e7e34; }
+.hint.bad { color: #b3261e; }
+
+.engine { border: 1px solid #e3e5e8; border-radius: 6px; margin: 10px 0 0; padding: 6px 10px 8px; }
+.engine legend { font-size: 13px; padding: 0 4px; }
+.settings label.radio { display: flex; align-items: center; gap: 6px; margin: 6px 0 0; }
+
+.engine-tag {
+  display: inline-block;
+  font-size: 11px;
+  color: #555;
+  background: #eef0f3;
+  border-radius: 4px;
+  padding: 1px 6px;
+  margin-bottom: 6px;
+}
+.engine-tag:empty { display: none; }
