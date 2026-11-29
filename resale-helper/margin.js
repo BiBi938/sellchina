@@ -5,7 +5,7 @@ const MARGIN_DEFAULTS = {
   rate: 195, // 환율 (원/위안)
   cardFeeRate: 0, // 카드 수수료율 (%): 결제 금액((상품가 + 중국 내 배송비) × 환율)에 붙는 비율
   cnShipping: 0, // 중국 내 배송비 (위안)
-  forwarderFee: 8000, // 배대지 → 국내 배송비 (원)
+  forwarderFee: 0, // 배대지 → 국내 배송비 (원) — 처음엔 비워 두고, 실무게를 넣으면 요금표에서 채운다
   otherCost: 0, // 기타 비용 (원)
   customsOn: 1, // 관부가세 예상액을 총원가에 넣을지 (1/0)
   customsRate: 8, // 관세율 (%) — 품목에 따라 다름, 사용자가 고칠 수 있음
@@ -128,14 +128,17 @@ function calcPrice(yuan, settings, salePriceOverride) {
  * 공동구매: 한 박스의 총 금액을 개수로 똑같이 나눈다.
  *
  * 개당 원가 = 총 금액 ÷ 개수 (원 단위 반올림)
- * 개당 추천 판매가 = 올림(개당 원가 ÷ (1 − 판매 수수료율 − 목표마진율), 올림 단위)
- * 개당 순이익 = 추천 판매가 − 판매 수수료 − 개당 원가
+ * 개당 추천 판매가 = 올림(개당 원가 ÷ (1 − 사이트 수수료율 − 목표마진율), 올림 단위)
+ * 개당 판매가 = 직접 입력한 값이 있으면 그 값, 없으면 추천 판매가
+ * 개당 사이트 수수료 = 개당 판매가 × 사이트 수수료율
+ * 개당 순이익 = 개당 판매가 − 개당 사이트 수수료 − 개당 원가
  *
  * @param {number} total 나눌 총 금액 (원) — 보통 총원가
  * @param {number} count 나눌 개수
- * @param {Partial<typeof MARGIN_DEFAULTS>} settings 판매 수수료율·목표 마진율·올림 단위
+ * @param {Partial<typeof MARGIN_DEFAULTS>} settings 사이트 수수료율·목표 마진율·올림 단위
+ * @param {number} [priceOverride] 사용자가 직접 정한 개당 판매가 (원)
  */
-function calcSplit(total, count, settings) {
+function calcSplit(total, count, settings, priceOverride) {
   const s = { ...MARGIN_DEFAULTS, ...settings };
   const t = Number(total);
   const n = Number(count);
@@ -144,11 +147,18 @@ function calcSplit(total, count, settings) {
   const perCost = roundWon(t / n);
   const fee01 = Number(s.feeRate) / 100;
   const margin01 = Number(s.marginRate) / 100;
-  if (!(fee01 + margin01 < 1)) return { ok: true, perCost, perPrice: null, perFee: null, perProfit: null };
-  const unit = Number(s.roundUnit) > 0 ? Number(s.roundUnit) : 1;
-  const perPrice = Math.ceil(perCost / (1 - fee01 - margin01) / unit - 1e-9) * unit;
+  let recommendedPrice = null;
+  if (fee01 + margin01 < 1) {
+    const unit = Number(s.roundUnit) > 0 ? Number(s.roundUnit) : 1;
+    recommendedPrice = Math.ceil(perCost / (1 - fee01 - margin01) / unit - 1e-9) * unit;
+  }
+  const o = Number(priceOverride);
+  const isOverride = priceOverride != null && priceOverride !== "" && Number.isFinite(o) && o > 0;
+  const perPrice = isOverride ? roundWon(o) : recommendedPrice;
+  if (perPrice == null) return { ok: true, perCost, recommendedPrice, perPrice: null, isOverride, perFee: null, perProfit: null, marginRate: null };
   const perFee = roundWon((perPrice * Number(s.feeRate)) / 100);
-  return { ok: true, perCost, perPrice, perFee, perProfit: perPrice - perFee - perCost };
+  const perProfit = perPrice - perFee - perCost;
+  return { ok: true, perCost, recommendedPrice, perPrice, isOverride, perFee, perProfit, marginRate: perProfit / perPrice };
 }
 
 // Node에서 테스트할 수 있게 내보낸다 (브라우저에서는 무시됨)

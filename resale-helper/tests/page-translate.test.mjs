@@ -46,6 +46,14 @@ try {
   await sleep(800);
   ok((await snap()).list === '新到的商品再来一个', '꺼진 상태에서는 번역하지 않음');
 
+  // 확장을 새로고침해서 연결이 끊기면 (chrome.runtime.id가 사라짐) 번역을 스스로 되돌림
+  await ev(`__send({type:'PAGE_TRANSLATE', on:true})`); await sleep(300);
+  ok((await snap()).h1 === '[KO]全新未拆封', '다시 켜기 → 번역됨');
+  await ev(`chrome.runtime.id = undefined`); await sleep(1300);
+  const orphan = await snap();
+  ok(orphan.h1 === before.h1 && orphan.p === before.p, `확장 새로고침(연결 끊김) → 원래 글자로 되돌림 (${orphan.h1})`);
+  await ev(`chrome.runtime.id = 'ext'`);
+
   // 패널이 닫혀 응답이 없을 때
   await ev(`chrome.runtime.sendMessage = async (m) => { __sent.push(m); return m.type==='TRANSLATE_TEXTS' ? undefined : {ok:true}; }`);
   await ev(`__send({type:'PAGE_TRANSLATE', on:true})`); await sleep(300);

@@ -378,7 +378,24 @@
     queue: new Set(), // 새로 생긴 노드 (무한 스크롤 등)
     timer: null,
     running: false,
+    aliveTimer: null, // 확장이 새로고침되어 연결이 끊겼는지 확인
   };
+
+  /**
+   * 확장을 새로고침하면 이 스크립트는 연결이 끊긴 채 남고, 새 패널은 버튼을 "꺼짐"으로 보여 준다.
+   * 그러면 페이지가 번역된 채로 남아 [페이지 번역]을 누르지 않았는데 번역된 것처럼 보이므로,
+   * 켜져 있는 동안 연결을 확인하다가 끊기면 원래 글자로 되돌린다.
+   */
+  function ptWatchAlive() {
+    clearInterval(pt.aliveTimer);
+    pt.aliveTimer = setInterval(() => {
+      let alive = false;
+      try {
+        alive = !!chrome.runtime?.id;
+      } catch {}
+      if (!alive) pageTranslateOff();
+    }, 1000);
+  }
 
   function ptCollect(root, out) {
     if (!root) return;
@@ -467,11 +484,13 @@
       ptScheduleQueue();
     });
     pt.observer.observe(document.body, { childList: true, subtree: true });
+    ptWatchAlive();
     ptRun(nodes);
   }
 
   function pageTranslateOff() {
     pt.on = false;
+    clearInterval(pt.aliveTimer);
     pt.observer?.disconnect();
     pt.observer = null;
     clearTimeout(pt.timer);

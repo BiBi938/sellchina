@@ -7,7 +7,9 @@ import { fileURLToPath } from "node:url";
 
 const R = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const require = createRequire(import.meta.url);
-const { calcPrice, calcCustoms, calcSplit, MARGIN_DEFAULTS: D } = require(`${R}/margin.js`);
+const { calcPrice, calcCustoms, calcSplit, MARGIN_DEFAULTS } = require(`${R}/margin.js`);
+// PRD 예시 값은 배대지→국내 배송비 8,000원 기준 (기본값은 이제 빈칸 = 0)
+const D = { ...MARGIN_DEFAULTS, forwarderFee: 8000 };
 const g = require(`${R}/glossary.js`);
 const sh = require(`${R}/shipping.js`);
 
@@ -19,6 +21,7 @@ const ok = (cond, msg, info) => {
 
 // ---------- 마진 (PRD 4단계 완료 기준) ----------
 console.log("=== 마진 계산 ===");
+ok(MARGIN_DEFAULTS.forwarderFee === 0, "배대지→국내 배송비 기본값은 비어 있음 (0)");
 let r = calcPrice(168, D);
 ok(r.totalCost === 40760 && r.salePrice === 50500 && r.fee === 1768 && r.profit === 7972 && (r.marginRate * 100).toFixed(1) === "15.8",
   "PRD 기준: ¥168 → 40,760 / 50,500 / 1,768 / 7,972 / 15.8%");
@@ -46,6 +49,9 @@ ok(calcSplit(10000, 3, D).perCost === 3333, "나누어떨어지지 않으면 원
 ok(!calcSplit(10000, 0, D).ok && !calcSplit(10000, 2.5, D).ok, "개수 0·소수 → 오류");
 ok(!calcSplit(0, 3, D).ok, "총 금액 0 → 오류");
 ok(calcSplit(10000, 2, { ...D, feeRate: 90, marginRate: 10 }).perPrice === null, "수수료율 + 마진율 100% 이상 → 개당 원가만");
+sp = calcSplit(42000, 10, D, 6000);
+ok(sp.isOverride && sp.perPrice === 6000 && sp.recommendedPrice === 5500 && sp.perFee === 210 && sp.perProfit === 1590, "개당 판매가 직접 입력 6,000원 → 수수료 210원, 순이익 1,590원 (추천가 5,500원은 그대로)", sp);
+ok(calcSplit(10000, 2, { ...D, feeRate: 90, marginRate: 10 }, 9000).perProfit === 9000 - 8100 - 5000, "추천가를 못 구해도 직접 입력한 판매가로 계산");
 
 // ---------- 용어집 ----------
 console.log("=== 용어집 ===");

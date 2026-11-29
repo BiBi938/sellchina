@@ -569,6 +569,61 @@ let presets = []; // [{ name, settings }]
 
 const won = (n) => `${Math.round(n).toLocaleString("ko-KR")}원`;
 
+// ---------- 결과 도장 ----------
+// 사용자가 입력을 마치고 스크롤해서 실제 마진율이 보이면 그 숫자 위에 도장을 "쾅" 찍는다.
+const stampEl = $("r-stamp");
+let lastStampKey = null; // 마지막으로 도장을 찍은 결과 (같은 결과면 다시 찍지 않음)
+let stampArmed = false; // 결과가 바뀌어 새로 찍어야 함
+let marginRowVisible = false; // 실제 마진율이 지금 화면에 보이는지
+let stampTimer = null;
+const STAMP_IDLE_MS = 700; // 이미 보이는 상태에서 입력 중이면, 입력을 멈추고 이만큼 지나 찍는다
+
+function armStamp() {
+  stampEl.classList.remove("stamped");
+  stampArmed = true;
+  clearTimeout(stampTimer);
+  stampTimer = setTimeout(tryStamp, STAMP_IDLE_MS);
+}
+
+/** 꼭 넣어야 하는 칸(*)을 사용자가 모두 채웠는지 — 기본값만으로 계산된 결과에는 도장을 찍지 않는다 */
+function requiredFilled() {
+  const filled = (sel) => Number(document.querySelector(sel).value) > 0;
+  return filled("#yuan") && filled('[data-key="rate"]') && filled("#ship-weight") && document.querySelector('[data-key="marginRate"]').value.trim() !== "";
+}
+
+function tryStamp() {
+  if (!stampArmed || !marginRowVisible || marginEls.result.hidden || !requiredFilled()) return;
+  stampArmed = false;
+  void stampEl.offsetWidth; // 애니메이션 다시 시작
+  stampEl.classList.add("stamped");
+}
+
+// 위에 고정된 머리(영역 선택·탭)에 가려진 부분은 안 보이는 것으로 친다
+new IntersectionObserver(
+  ([entry]) => {
+    marginRowVisible = entry.isIntersecting;
+    if (marginRowVisible) tryStamp();
+  },
+  { rootMargin: `-${document.querySelector(".top").offsetHeight}px 0px 0px 0px`, threshold: 1 }
+).observe($("r-margin").closest("dd"));
+
+/**
+ * 입력칸 왼쪽에 계산된 금액을 보여 준다.
+ * 환율 → 상품가를 원화로 (상품가 × 환율), 카드 수수료 → 수수료 금액 (결제 금액 × 수수료율)
+ */
+function renderInputCalcs(r, yuan) {
+  $("c-yuan-won").textContent = r ? `≈ ${won(yuan * Number(marginSettings.rate))}` : "";
+  $("c-card-fee").textContent = r && r.cardFee ? won(r.cardFee) : "";
+}
+
+/** 영수증 머리의 출력 시각 (예: 2026.11.30 14:05) */
+function updateReceiptTime() {
+  const d = new Date();
+  const p = (n) => String(n).padStart(2, "0");
+  $("receipt-time").textContent = `${d.getFullYear()}.${p(d.getMonth() + 1)}.${p(d.getDate())}  ${p(d.getHours())}:${p(d.getMinutes())}`;
+}
+updateReceiptTime();
+
 /** 마진 계산 결과를 그린다. 성공하면 계산 결과, 아니면 null */
 function recalcMargin() {
   const yuanText = marginEls.yuan.value.trim();
@@ -577,11 +632,13 @@ function recalcMargin() {
   if (!yuanText) {
     marginEls.result.hidden = true;
     renderCustoms(null);
+    renderInputCalcs(null);
     return null;
   }
   const r = calcPrice(Number(yuanText), marginSettings, salePriceOverride);
   if (!r.ok) {
     renderCustoms(null);
+    renderInputCalcs(null);
     marginEls.result.hidden = true;
     marginEls.error.hidden = false;
     marginEls.error.textContent = r.error;
@@ -592,6 +649,7 @@ function recalcMargin() {
     marginEls.warning.textContent = r.warning;
   }
   marginEls.result.hidden = false;
+  updateReceiptTime();
   marginEls.total.textContent = won(r.totalCost);
   const parts = [`결제 ${won(r.purchase)}`];
   if (r.cardFee) parts.push(`카드 ${won(r.cardFee)}`);
@@ -621,6 +679,13 @@ function recalcMargin() {
   // 실제 마진율이 목표 마진율보다 낮으면 빨간 글자
   marginEls.margin.textContent = `${(r.marginRate * 100).toFixed(1)}%`;
   marginEls.margin.classList.toggle("red", r.belowTarget);
+  // 결과가 바뀌면 도장을 떼어 두었다가, 마진율이 화면에 보일 때 다시 찍는다
+  renderInputCalcs(r, Number(yuanText));
+  const stampKey = `${r.totalCost}|${r.salePrice}|${marginEls.margin.textContent}|${requiredFilled()}`;
+  if (stampKey !== lastStampKey) {
+    lastStampKey = stampKey;
+    armStamp();
+  }
   return r;
 }
 
@@ -634,42 +699,30 @@ function recalc() {
 // ---------- 공동구매 ----------
 
 const splitEls = {
-  total: $("split-total"),
   count: $("split-count"),
-  note: $("split-note"),
   error: $("split-error"),
   result: $("split-result"),
   cost: $("s-cost"),
-  price: $("s-price"),
+  price: $("split-price"),
+  recommend: $("s-recommend"),
   fee: $("s-fee"),
   profit: $("s-profit"),
+  margin: $("s-margin"),
 };
 let lastTotalCost = null; // 마진 계산의 총원가 (없으면 null)
-let splitTotalOverride = false; // 나눌 총 금액을 직접 입력했는지
+let splitPriceOverride = null; // 개당 판매가를 직접 고친 값 (없으면 추천 판매가)
 
+/** 총원가 ÷ 나눌 개수 */
 function renderSplit() {
-  // 직접 입력하지 않았으면 총원가를 그대로 따라간다
-  if (!splitTotalOverride) splitEls.total.value = lastTotalCost == null ? "" : String(lastTotalCost);
-  splitEls.total.classList.toggle("override", splitTotalOverride);
-  splitEls.note.replaceChildren();
-  if (splitTotalOverride) {
-    splitEls.note.append("직접 입력한 금액");
-    if (lastTotalCost != null) {
-      const back = el("button", "mini", "총원가로");
-      back.addEventListener("click", () => {
-        splitTotalOverride = false;
-        renderSplit();
-      });
-      splitEls.note.append(back);
-    }
-  } else {
-    splitEls.note.textContent = lastTotalCost == null ? "상품가를 넣으면 총원가가 들어옵니다 (직접 입력도 가능)" : "위 총원가를 자동으로 가져옴";
-  }
-
   splitEls.error.hidden = true;
   splitEls.result.hidden = true;
-  if (!splitEls.count.value.trim() || !splitEls.total.value.trim()) return;
-  const sp = calcSplit(Number(splitEls.total.value), Number(splitEls.count.value), marginSettings);
+  if (!splitEls.count.value.trim()) return;
+  if (lastTotalCost == null) {
+    splitEls.error.hidden = false;
+    splitEls.error.textContent = "위에서 상품가를 먼저 넣으세요";
+    return;
+  }
+  const sp = calcSplit(lastTotalCost, Number(splitEls.count.value), marginSettings, splitPriceOverride);
   if (!sp.ok) {
     splitEls.error.hidden = false;
     splitEls.error.textContent = sp.error;
@@ -677,16 +730,35 @@ function renderSplit() {
   }
   splitEls.result.hidden = false;
   splitEls.cost.textContent = won(sp.perCost);
-  splitEls.price.textContent = sp.perPrice == null ? "-" : won(sp.perPrice);
+  // 개당 판매가: 직접 입력 중이면 그 칸을 덮어쓰지 않는다
+  if (document.activeElement !== splitEls.price) splitEls.price.value = sp.perPrice == null ? "" : String(sp.perPrice);
+  splitEls.price.classList.toggle("override", sp.isOverride);
+  splitEls.recommend.replaceChildren();
+  if (sp.recommendedPrice != null) {
+    splitEls.recommend.append(`추천가 ${won(sp.recommendedPrice)} (목표 ${marginSettings.marginRate}%)`);
+    if (sp.isOverride) {
+      const back = el("button", "mini", "추천가로");
+      back.addEventListener("click", () => {
+        splitPriceOverride = null;
+        renderSplit();
+      });
+      splitEls.recommend.append(back);
+    }
+  }
   splitEls.fee.textContent = sp.perFee == null ? "-" : won(sp.perFee);
   splitEls.profit.textContent = sp.perProfit == null ? "-" : won(sp.perProfit);
   splitEls.profit.classList.toggle("red", sp.perProfit != null && sp.perProfit < 0);
+  splitEls.margin.textContent = sp.marginRate == null ? "-" : `${(sp.marginRate * 100).toFixed(1)}%`;
+  // 목표 마진율보다 낮으면 빨간 글자
+  splitEls.margin.classList.toggle("red", sp.marginRate != null && sp.marginRate < Number(marginSettings.marginRate) / 100);
 }
 
-splitEls.total.addEventListener("input", () => {
-  splitTotalOverride = splitEls.total.value.trim() !== "";
+splitEls.price.addEventListener("input", () => {
+  const v = splitEls.price.value.trim();
+  splitPriceOverride = v === "" ? null : Number(v);
   renderSplit();
 });
+splitEls.price.addEventListener("blur", renderSplit);
 splitEls.count.addEventListener("input", renderSplit);
 
 
@@ -694,6 +766,7 @@ splitEls.count.addEventListener("input", renderSplit);
 function setYuan(value) {
   marginEls.yuan.value = String(value);
   salePriceOverride = null;
+  splitPriceOverride = null;
   marginEls.yuan.classList.remove("flash");
   void marginEls.yuan.offsetWidth; // 애니메이션 다시 시작
   marginEls.yuan.classList.add("flash");
@@ -732,7 +805,7 @@ function fillCostInputs() {
   for (const input of marginEls.costInputs) {
     const v = marginSettings[input.dataset.key];
     if (input.type === "checkbox") input.checked = !!Number(v);
-    else if (input.dataset.key === "usdRate" && !Number(v)) input.value = ""; // 0 = 아직 없음
+    else if ((input.dataset.key === "usdRate" || input.dataset.key === "forwarderFee") && !Number(v)) input.value = ""; // 0 = 아직 없음 (빈칸으로 보여 줌)
     else input.value = String(v);
   }
   syncCustomsCategory();
@@ -1127,6 +1200,12 @@ function saveCurrentMarginSettings() {
 async function loadMarginSettings() {
   const { marginSettings: saved, marginPresets } = await chrome.storage.local.get(["marginSettings", "marginPresets"]);
   marginSettings = { ...MARGIN_DEFAULTS, ...(saved || {}) };
+  // 예전 기본값(배대지→국내 배송비 8,000원)이 저장돼 있으면 한 번만 비운다
+  const { forwarderDefaultCleared } = await chrome.storage.local.get("forwarderDefaultCleared");
+  if (!forwarderDefaultCleared) {
+    if (Number(marginSettings.forwarderFee) === 8000) marginSettings.forwarderFee = 0;
+    chrome.storage.local.set({ forwarderDefaultCleared: true, marginSettings }).catch(() => {});
+  }
   presets = Array.isArray(marginPresets) ? marginPresets : [];
   fillCostInputs();
   renderPresets();
@@ -1160,6 +1239,7 @@ function onSalePriceInput() {
 async function resetMarginSettings() {
   marginSettings = { ...MARGIN_DEFAULTS, usdRate: marginSettings.usdRate }; // 불러온 과세환율은 유지
   salePriceOverride = null;
+  splitPriceOverride = null;
   saveCurrentMarginSettings();
   fillCostInputs();
   marginEls.presetSelect.value = "";
@@ -1373,6 +1453,7 @@ els.apiKey.addEventListener("keydown", (e) => {
 marginEls.yuan.addEventListener("input", () => {
   for (const b of marginEls.choices.querySelectorAll("button")) b.classList.remove("selected");
   salePriceOverride = null; // 다른 상품가 → 추천가부터 다시
+  splitPriceOverride = null;
   recalc();
 });
 for (const input of marginEls.costInputs) input.addEventListener("input", onCostInput);
@@ -1380,6 +1461,7 @@ customsEls.category.addEventListener("change", onCustomsCategoryChange);
 customsEls.fetch.addEventListener("click", () => fetchUsdRate().catch((err) => console.error("과세환율 불러오기 실패:", err)));
 customsEls.keySave.addEventListener("click", () => saveCustomsKey().catch((err) => console.error("관세청 키 저장 실패:", err)));
 for (const i of [shipEls.weight, shipEls.dimW, shipEls.dimL, shipEls.dimH]) i.addEventListener("input", applyShipping);
+shipEls.weight.addEventListener("input", recalc); // 실무게를 넣어야 도장이 찍히므로 요금이 같아도 다시 확인
 shipEls.volumeOn.addEventListener("change", onVolumeToggle);
 shipEls.rate.addEventListener("change", onShipRateChange);
 shipEls.add.addEventListener("click", () =>

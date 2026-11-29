@@ -48,31 +48,35 @@ button.primary {
 button.primary:hover:not(:disabled) { box-shadow: 0 4px 12px rgba(217, 48, 37, 0.55), inset 0 1px 0 rgba(255, 255, 255, 0.2); }
 button.primary:active:not(:disabled) { box-shadow: 0 1px 3px rgba(217, 48, 37, 0.5); }
 
-/* 탭: 브라우저 탭처럼 */
+/* 탭: 브라우저 탭처럼 — 뒤쪽 회색 띠 없이 탭 두 개가 각각 페이지 탭 모양 */
 .tabs {
   display: flex;
-  gap: 2px;
+  gap: 6px;
   margin: 10px -12px 0;
-  padding: 6px 8px 0;
-  background: #dee1e6;
+  padding: 0 14px;
+  border-bottom: 1px solid #d5d8dc;
 }
 button.tab {
+  position: relative;
   flex: 1;
   padding: 8px 6px;
-  border: none;
-  border-radius: 8px 8px 0 0;
-  background: transparent;
+  margin-bottom: -1px; /* 아래 선 위에 겹쳐서, 선택된 탭이 아래 내용과 이어지게 */
+  border: 1px solid #d5d8dc;
+  border-radius: 10px 10px 0 0;
+  background: #eceef1;
   box-shadow: none;
-  color: #555;
+  color: #666;
   font-weight: bold;
   transform: none;
 }
-button.tab:hover:not([aria-selected="true"]) { background: #eceef1; box-shadow: none; }
+button.tab:hover:not([aria-selected="true"]) { background: #e2e4e8; box-shadow: none; }
 button.tab:active { transform: none; box-shadow: none; }
 button.tab[aria-selected="true"] {
+  z-index: 1;
   background: #f6f7f9;
+  border-bottom-color: #f6f7f9;
   color: #d93025;
-  box-shadow: 0 -2px 4px rgba(0, 0, 0, 0.08);
+  box-shadow: 0 -2px 5px rgba(0, 0, 0, 0.06);
 }
 .tab-count {
   display: inline-block;
@@ -90,6 +94,13 @@ button.tab[aria-selected="true"] {
 .cards-empty[hidden] { display: none; }
 
 .status { margin: 8px 0 0; color: #555; font-size: 13px; }
+.status:empty { display: none; }
+/* 꼭 넣어야 하는 칸 표시 */
+b.req { color: #d93025; font-weight: bold; margin-left: 2px; }
+.cost-inputs label span.name { font-size: inherit; color: inherit; }
+/* 입력칸 왼쪽에 계산된 금액 (환율 → 상품가 원화, 카드 수수료 → 수수료 금액) */
+.cost-inputs label.with-calc { grid-template-columns: auto 1fr 90px 46px; }
+.cost-inputs span.calc { text-align: right; font-size: 12px; font-weight: normal; color: #222; font-variant-numeric: tabular-nums; white-space: nowrap; }
 [role="tabpanel"][hidden] { display: none; }
 
 main { flex: 1; padding: 12px; }
@@ -108,6 +119,41 @@ main { flex: 1; padding: 12px; }
   margin-bottom: 20px;
   filter: drop-shadow(0 1px 1.5px rgba(0, 0, 0, 0.3));
 }
+/* 영수증 머리 */
+.receipt-top { text-align: center; padding-bottom: 6px; margin-bottom: 8px; border-bottom: 1px dashed var(--dots); }
+.receipt-logo { display: block; width: 104px; height: auto; margin: 0 auto; }
+.receipt-time { margin: 2px 0 0; font: 12px/1.4 Consolas, "Malgun Gothic", monospace; color: #666; letter-spacing: 0.5px; }
+
+/* 결과 도장: 실제 마진율 숫자 위에 찍히는 빨간 도장 (마진율이 화면에 보일 때 "쾅") */
+.margin-result dd.margin-cell { position: relative; }
+#r-margin.red { color: #d93025; }
+.stamp {
+  --stamp-tilt: rotate(-14deg);
+  position: absolute;
+  right: -8px;
+  top: 50%;
+  width: 104px;
+  height: 104px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border: 4px double #d93025;
+  border-radius: 50%;
+  transform: translateY(-50%) var(--stamp-tilt);
+  opacity: 0; /* 찍기 전에는 안 보임 */
+  pointer-events: none;
+  mix-blend-mode: multiply;
+}
+.stamp img { width: 80px; height: auto; }
+.stamp.stamped { opacity: 0.35; animation: stamp-in 0.5s cubic-bezier(0.3, 0, 0.4, 1); }
+@keyframes stamp-in {
+  0% { transform: translateY(-50%) var(--stamp-tilt) scale(2.4); opacity: 0; }
+  55% { transform: translateY(-50%) var(--stamp-tilt) scale(0.88); opacity: 0.5; }
+  75% { transform: translateY(-50%) var(--stamp-tilt) scale(1.04); }
+  100% { transform: translateY(-50%) var(--stamp-tilt) scale(1); opacity: 0.35; }
+}
+@media (prefers-reduced-motion: reduce) { .stamp.stamped { animation: none; } }
+
 .margin::after {
   content: "";
   position: absolute;
@@ -158,7 +204,7 @@ main { flex: 1; padding: 12px; }
 
 .cost-inputs { margin-top: 8px; padding-top: 4px; border-top: 1.5px solid var(--rule); }
 /* 칸이 많아 줄을 구분하기 쉽게 항목마다 점선 */
-.cost-inputs > label:not(.check), .cost-inputs > .dims, .customs-body > label { padding-bottom: 5px; border-bottom: 1px dashed var(--dots); }
+.cost-inputs > label:not(.check), .customs-body > label { padding-bottom: 5px; border-bottom: 1px dashed var(--dots); }
 /* 자주 바꾸는 칸은 붉게 */
 .cost-inputs label.key { color: #d93025; font-weight: bold; }
 .cost-inputs label {
@@ -192,10 +238,12 @@ button.mini { font-size: 11px; padding: 1px 6px; margin-left: 4px; }
 
 /* 공동구매 */
 .split { margin-top: 14px; padding-top: 10px; border-top: 2px double var(--rule); }
-.split h3 { font-size: 17px; margin: 0 0 2px; }
-.split h3 small { font-size: 11px; font-weight: normal; color: #888; margin-left: 4px; }
+.split-head { display: flex; align-items: center; gap: 6px; cursor: pointer; }
+.split-head input { margin: 0; width: 16px; height: 16px; accent-color: #d93025; }
+.split h3 { font-size: 17px; margin: 0; }
 .cost-inputs.split-inputs { border-top: none; }
-.split-note { display: block; font-size: 11px; color: #666; text-align: right; margin: 2px 0 0; }
+/* 공동구매 체크를 끄면 접는다 */
+.split:has(#split-on:not(:checked)) .split-body { display: none; }
 .cost-inputs input.override { border-color: #1a73e8; background: #f3f8ff; }
 .split .error { margin-top: 8px; }
 .preset-save input { flex: 1; min-width: 0; padding: 5px 8px; border: 1px solid #c9ccd1; border-radius: 6px; font: inherit; font-size: 13px; }
@@ -210,6 +258,9 @@ button.link { border: none; background: none; color: #1a73e8; padding: 6px 0 0; 
 .dims input { padding: 4px 3px; border: 1px solid #c9ccd1; border-radius: 4px; font: inherit; font-size: 12px; text-align: right; min-width: 0; }
 .dims span:not(:first-child) { font-size: 12px; color: #666; text-align: center; }
 .cost-inputs .dims > span:first-child { font-size: 13px; color: inherit; }
+/* 부피무게: 체크하면 박스 크기 칸이 펼쳐진다 */
+.vol-box { margin: 5px 0 0; padding: 2px 6px 6px; border: 1px dashed var(--dots); border-radius: 6px; }
+.vol-box:has(#ship-volume-on:not(:checked)) .vol-body { display: none; }
 .cost-inputs label.vol-check { display: flex; align-items: center; gap: 4px; margin: 4px 0 0; font-size: 12px; color: #555; }
 .cost-inputs label.vol-check input { margin: 0; }
 .ship-msg .ref { display: block; color: #b06000; }
@@ -269,7 +320,7 @@ button.link { border: none; background: none; color: #1a73e8; padding: 6px 0 0; 
 .top-buttons { display: flex; gap: 6px; }
 .top-buttons .primary { flex: 1; width: auto; }
 button.toggle { white-space: nowrap; font-weight: bold; }
-button.toggle[aria-pressed="true"] { background: #1a73e8; border-color: #1a73e8; color: #fff; }
+button.toggle[aria-pressed="true"] { background: #757a80; border-color: #757a80; color: #fff; }
 
 .card-calc { margin-top: 8px; font-size: 12px; }
 

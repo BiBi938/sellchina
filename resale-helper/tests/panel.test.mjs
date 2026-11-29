@@ -42,10 +42,12 @@ try {
   await cdp('Page.navigate', { url: 'file:///' + S.replace(/\\/g, '/') + '/panel.html' }); await sleep(1000);
 
   ok((await ev(`document.getElementById('btn-page-translate').getAttribute('aria-pressed')`)) === 'false', '[페이지 번역] 버튼 기본 꺼짐');
-  ok((await costs()) === 'rate=195,cardFeeRate=0,cnShipping=0,forwarderFee=8000,otherCost=0,feeRate=3.5,marginRate=15,roundUnit=500,customsOn=on,customsRate=8,usdRate=,dutyFreeUsd=150', `입력칸 기본값 (${await costs()})`);
+  ok((await costs()) === 'rate=195,cardFeeRate=0,cnShipping=0,forwarderFee=,otherCost=0,feeRate=3.5,marginRate=15,roundUnit=500,customsOn=on,customsRate=8,usdRate=,dutyFreeUsd=150', `입력칸 기본값 (${await costs()})`);
+  // 아래 계산 확인은 PRD 예시(배대지→국내 배송비 8,000원) 기준
+  await type('[data-key="forwarderFee"]', 8000);
   ok((await ev(`document.querySelector('[data-key="customsOn"]').checked`)) && (await val('#customs-category')) === 'toy', '관부가세 포함 체크 + 품목 기본 인형·완구 8%');
   const order = await ev(`[...document.querySelectorAll('#margin-result dt')].map(d=>d.textContent).join(' > ')`);
-  ok(order === '총원가 > 판매 수수료 > 순이익 > 판매가 > 실제 마진율', `결과 순서: ${order}`);
+  ok(order === '총원가 > 사이트 수수료 > 순이익 > 판매가 > 실제 마진율', `결과 순서: ${order}`);
 
   await type('#yuan', 168);
   ok((await txt('#r-total')) === '40,760원' && (await txt('#r-fee')) === '1,768원' && (await txt('#r-profit')) === '7,972원'
@@ -144,6 +146,8 @@ try {
   await type('[data-key="feeRate"]', 90); await type('[data-key="marginRate"]', 10);
   ok((await ev(`document.getElementById('margin-error').hidden ? '' : document.getElementById('margin-error').textContent`)).includes('100% 이상'), '수수료율+마진율 100% 이상 → 오류 문구');
   await ev(`document.getElementById('btn-margin-reset').click()`); await sleep(100);
+  ok((await val('[data-key="forwarderFee"]')) === '', '기본값으로 되돌리면 배대지→국내 배송비는 빈칸');
+  await type('[data-key="forwarderFee"]', 8000);
 
   // 분석 결과 가격 자동 입력
   await ev(`offerPrices([{label:'실구매가', value:168}], false)`);
@@ -155,19 +159,61 @@ try {
   await ev(`window.__c = addCard('data:image/gif;base64,R0lGODlhAQABAAAAACw=', 'free', ''); __c.showResult({ lines:[{src:'到手价 ¥99', ko:'실구매가 ¥99'}], prices_yuan:[{label:'실구매가', value:99}] }); document.querySelector('.card .card-calc').click()`);
   ok((await val('#yuan')) === '99', '카드 [이 가격으로 계산] → 상품가 99');
 
+  // ---- 결과 도장: 마진율이 화면에 보일 때만 찍힘 ----
+  const stamped = () => ev(`document.getElementById('r-stamp').classList.contains('stamped')`);
+  await cdp('Emulation.setDeviceMetricsOverride', { width: 380, height: 600, deviceScaleFactor: 1, mobile: false });
+  await ev(`window.scrollTo(0, 0)`); await sleep(200);
+  await type('#yuan', 150); await sleep(900);
+  ok(!(await stamped()), '입력했지만 마진율이 화면 밖 → 도장 안 찍힘');
+  await ev(`document.getElementById('r-margin').scrollIntoView({block:'center'})`); await sleep(300);
+  ok(!(await stamped()), '실무게(*)를 안 넣었으면 → 기본값만으로 계산된 것이라 도장 안 찍힘');
+  ok((await txt('#c-yuan-won')) === '≈ 29,250원', `환율 옆 상품가 원화 (${await txt('#c-yuan-won')})`);
+  await ev(`window.scrollTo(0, 0)`); await sleep(200);
+  await type('#ship-weight', 1); await sleep(900);
+  ok(!(await stamped()), '실무게를 넣어도 마진율이 화면 밖이면 아직 안 찍힘');
+  await ev(`document.getElementById('r-margin').scrollIntoView({block:'center'})`); await sleep(300);
+  ok(await stamped(), '꼭 넣을 칸을 다 채우고 스크롤해서 마진율이 보이면 → 도장 쾅');
+  const op = await ev(`getComputedStyle(document.getElementById('r-stamp')).animationName`);
+  ok(op === 'stamp-in', `찍힐 때 애니메이션 (${op})`);
+  // 화면이 움직이지 않게 포커스 없이 값만 바꾼다 (마진율이 계속 보이는 상태)
+  await ev(`(()=>{const i=document.getElementById('yuan'); i.value='151'; i.dispatchEvent(new Event('input'));})()`);
+  ok(!(await stamped()), '결과가 바뀌면 도장을 뗌');
+  await sleep(900);
+  ok(await stamped(), '보이는 상태에서 입력을 멈추면 다시 찍힘');
+  await cdp('Emulation.setDeviceMetricsOverride', { width: 380, height: 1500, deviceScaleFactor: 1, mobile: false });
+  await ev(`window.scrollTo(0, 0)`);
+  ok((await txt('#c-card-fee')) === '', '카드 수수료 0% → 금액 표시 안 함');
+  await type('[data-key="cardFeeRate"]', 2);
+  ok((await txt('#c-card-fee')) === Math.round(151 * 195 * 0.02).toLocaleString('ko-KR') + '원', `카드 수수료 옆 수수료 금액 (${await txt('#c-card-fee')})`);
+  await type('[data-key="cardFeeRate"]', 0);
+  await type('#ship-weight', ''); await ev(`document.querySelector('[data-key="forwarderFee"]').value='8000'; document.querySelector('[data-key="forwarderFee"]').dispatchEvent(new Event('input'))`);
+
   // ---- 공동구매 ----
+  const vis = (sel) => ev(`getComputedStyle(document.querySelector('${sel}')).display !== 'none'`);
+  ok(!(await vis('.split-body')), '공동구매는 처음에 접혀 있음');
+  await ev(`document.getElementById('split-on').click()`);
+  ok(await vis('.split-body'), '체크 → 펼쳐짐');
   const total = Number((await txt('#r-total')).replace(/[^0-9]/g, ''));
-  ok((await val('#split-total')) === String(total), `나눌 총 금액 = 총원가 자동 (${total})`);
   await type('#split-count', 3);
-  ok((await txt('#s-cost')) === Math.round(total / 3).toLocaleString('ko-KR') + '원' && !(await ev(`document.getElementById('split-result').hidden`)), '개수 3 → 개당 원가');
-  await type('#split-total', 30000);
-  ok((await txt('#s-cost')) === '10,000원' && (await txt('#s-price')) === '12,500원', '총 금액 직접 입력 30,000 ÷ 3 → 1개 10,000원, 추천 12,500원');
+  ok((await txt('#s-cost')) === Math.round(total / 3).toLocaleString('ko-KR') + '원' && !(await ev(`document.getElementById('split-result').hidden`)), `총원가 ${total} ÷ 3 → 개당 원가`);
+  ok((await ev(`[...document.querySelectorAll('#split-result dt')].map(d=>d.textContent).join(' > ')`)) === '개당 원가 > 개당 사이트 수수료 > 개당 순이익 > 개당 판매가 > 개당 마진율', '순서: 원가 > 수수료 > 순이익 > 판매가 > 마진율');
+  const rec = await val('#split-price');
+  ok(Number(rec) > 0 && (await txt('#s-recommend')).startsWith('추천가 ' + Number(rec).toLocaleString('ko-KR') + '원'), `개당 판매가 칸 = 추천가 (${rec})`);
+  await type('#split-price', 20000);
+  ok((await ev(`document.getElementById('split-price').classList.contains('override')`)) && (await txt('#s-fee')) === '700원'
+    && (await txt('#s-profit')) === (20000 - 700 - Math.round(total / 3)).toLocaleString('ko-KR') + '원', '개당 판매가 직접 수정 → 수수료·순이익 다시 계산');
+  await ev(`document.querySelector('#s-recommend button').click()`);
+  ok((await val('#split-price')) === rec, '[추천가로] → 추천 판매가로 돌아감');
   await type('#yuan', 120);
-  ok((await val('#split-total')) === '30000', '직접 입력한 총 금액은 상품가가 바뀌어도 유지');
-  await ev(`document.querySelector('#split-note button').click()`);
-  ok((await val('#split-total')) === (await txt('#r-total')).replace(/[^0-9]/g, ''), '[총원가로] → 다시 총원가 따라감');
+  const total2 = Number((await txt('#r-total')).replace(/[^0-9]/g, ''));
+  ok((await txt('#s-cost')) === Math.round(total2 / 3).toLocaleString('ko-KR') + '원', '상품가가 바뀌면 개당 원가도 다시 계산');
   await type('#split-count', 0);
   ok((await txt('#split-error')).includes('1 이상'), '개수 0 → 안내');
+  await type('#yuan', '');
+  await type('#split-count', 2);
+  ok((await txt('#split-error')).includes('상품가'), '상품가가 없으면 → 상품가 먼저 안내');
+  await ev(`document.getElementById('split-on').click()`);
+  ok(!(await vis('.split-body')), '체크 해제 → 다시 접힘');
   await type('#split-count', '');
 
   // ---- 배송 요금표 ----
@@ -183,11 +229,13 @@ try {
   await type('#ship-w', 30); await type('#ship-l', 20);
   ok((await val('[data-key="forwarderFee"]')) === '14351' && (await txt('#ship-msg')).startsWith('실무게 1.2kg'), `박스 크기 일부만 → 실무게로 계속 계산 (${await txt('#ship-msg')})`);
   await type('#ship-h', 15);
+  ok((await ev(`getComputedStyle(document.querySelector('.vol-body')).display`)) === 'none', '부피무게 꺼짐 → 박스 크기 칸 접힘');
   ok(!(await ev(`document.getElementById('ship-volume-on').checked`)), '[부피무게 적용] 기본 꺼짐');
   ok((await val('[data-key="forwarderFee"]')) === '14351' && (await txt('#ship-msg')).startsWith('실무게 1.2kg → 1.5kg 요금 (훗타운 해상)')
     && (await txt('#ship-msg')).includes('부피무게 적용 시 2kg 15,655원 (+1,304원)'),
     `기본(꺼짐): 실무게 요금 + 부피무게 요금은 참고 (${await txt('#ship-msg')})`);
   const toggle = (on) => ev(`(()=>{const c=document.getElementById('ship-volume-on'); c.checked=${on}; c.dispatchEvent(new Event('change'));})()`);
+  await toggle(true); ok((await ev(`getComputedStyle(document.querySelector('.vol-body')).display`)) !== 'none', '부피무게 체크 → 박스 크기 칸 펼쳐짐'); await toggle(false);
   await toggle(true);
   ok((await val('[data-key="forwarderFee"]')) === '15655' && (await txt('#ship-msg')) === '부피 1.8kg(30×20×15÷5000) > 실무게 1.2kg → 2kg 요금 (훗타운 해상)',
     `적용 켜면 부피무게가 더 크니 2kg 15,655원 (${await txt('#ship-msg')})`);
@@ -270,6 +318,14 @@ try {
   await type('#yuan', 168); await type('[data-key="cardFeeRate"]', 1.5); await type('#sale-price', 48000);
   const shot =(await cdp('Page.captureScreenshot', { format: 'png', clip: { x: 0, y: 0, width: 380, height: 760, scale: 1 } })).result.data;
   fs.writeFileSync(`${S}/panel.png`, Buffer.from(shot, 'base64'));
+
+  // 예전 기본값(배대지→국내 배송비 8,000원)이 저장된 사용자: 한 번만 비운다
+  await ev(`__store.marginSettings.forwarderFee = 8000; delete __store.forwarderDefaultCleared; sessionStorage.setItem('store', JSON.stringify(__store))`);
+  await cdp('Page.reload'); await sleep(1000);
+  ok((await val('[data-key="forwarderFee"]')) === '', '예전 기본값 8,000원이 저장돼 있으면 → 빈칸으로');
+  await type('[data-key="forwarderFee"]', 8000); await sleep(100);
+  await cdp('Page.reload'); await sleep(1000);
+  ok((await val('[data-key="forwarderFee"]')) === '8000', '그 뒤에 직접 넣은 8,000원은 그대로 유지');
 } catch (e) { fails++; console.log('ERROR', e.message); }
 console.log(fails ? `\n${fails}개 실패` : '\n모두 통과');
 process.exitCode = fails ? 1 : 0;
