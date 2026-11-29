@@ -7,7 +7,7 @@
 </head>
 <body>
   <header class="top">
-    <h1>Sell_China <small class="subtitle">중국 상품 번역·마진 도우미</small></h1>
+    <h1>Sell_China <small class="subtitle">중국어를 번역하고 상품의 마진을 계산해요!</small></h1>
     <div class="top-buttons">
       <button id="btn-select" class="primary">영역 선택</button>
       <!-- 크롬 번역이 안 먹히는 사이트용. 기본은 꺼짐, 누를 때만 켜짐 -->
@@ -15,17 +15,30 @@
     </div>
     <p id="status" class="status">[영역 선택]을 누르고 페이지에서 드래그하세요</p>
     <div id="top-error" class="error" hidden></div>
+
+    <!-- 탭: 브라우저 탭처럼 위에서 고른다 -->
+    <nav class="tabs" role="tablist">
+      <button id="tab-margin" class="tab" role="tab" aria-selected="true" aria-controls="margin">마진 계산</button>
+      <button id="tab-cards" class="tab" role="tab" aria-selected="false" aria-controls="cards-panel">영역 해석 <span id="card-count" class="tab-count" hidden></span></button>
+    </nav>
   </header>
 
   <main>
     <!-- 마진 계산 (F4, LLM 호출 없음) -->
-    <section class="margin" id="margin">
+    <section class="margin" id="margin" role="tabpanel">
       <div class="margin-head">
         <h2>마진 계산</h2>
-        <select id="preset-select" title="저장한 설정 불러오기">
-          <option value="">저장한 설정 불러오기</option>
+        <select id="preset-select" title="설정 불러오기">
+          <option value="">설정 불러오기</option>
         </select>
       </div>
+
+      <div class="preset-save">
+        <input id="preset-name" type="text" placeholder="저장 이름">
+        <button id="btn-preset-save">설정 저장</button>
+        <button id="btn-preset-delete" class="link" hidden>선택한 설정 삭제</button>
+      </div>
+      <p id="preset-msg" class="hint"></p>
 
       <label class="yuan-row">
         <span>상품가</span>
@@ -34,10 +47,10 @@
       <div id="price-choices" class="price-choices" hidden></div>
 
       <div class="cost-inputs">
-        <label>환율 <input data-key="rate" type="number" min="0" step="0.1"><span>원/위안</span></label>
+        <label class="key">환율 <input data-key="rate" type="number" min="0" step="0.1"><span>원/위안</span></label>
         <label>카드 수수료 <input data-key="cardFeeRate" type="number" min="0" step="0.1"><span>%</span></label>
         <label>중국 내 배송비 <input data-key="cnShipping" type="number" min="0" step="0.1"><span>위안</span></label>
-        <label>실무게 <input id="ship-weight" type="number" min="0" step="0.1" placeholder="kg"><span>kg</span></label>
+        <label class="key">실무게 <input id="ship-weight" type="number" min="0" step="0.1" placeholder="kg"><span>kg</span></label>
         <div class="dims">
           <span>박스 크기</span>
           <input id="ship-w" type="number" min="0" step="1" placeholder="가로">
@@ -53,7 +66,7 @@
         <small id="ship-msg" class="ship-msg">무게나 박스 크기를 넣으면 요금표에서 배송비를 찾아 넣습니다</small>
         <label>기타 비용 <input data-key="otherCost" type="number" min="0" step="100"><span>원</span></label>
         <label>판매 사이트 수수료 <input data-key="feeRate" type="number" min="0" step="0.1"><span>%</span></label>
-        <label>목표 마진율 <input data-key="marginRate" type="number" min="0" step="0.5"><span>%</span></label>
+        <label class="key">목표 마진율 <input data-key="marginRate" type="number" min="0" step="0.5"><span>%</span></label>
         <label>판매가 올림 단위 <input data-key="roundUnit" type="number" min="1" step="100"><span>원</span></label>
       </div>
 
@@ -63,6 +76,8 @@
           <label class="check"><input data-key="customsOn" type="checkbox"> 관부가세 예상액을 총원가에 포함</label>
           <a href="https://www.customs.go.kr/kcs/ad/tax/BuyTaxCalculation.do?mi=2853" target="_blank" rel="noopener" title="관세청 해외직구물품 예상세액 조회">관세청 조회 ↗</a>
         </div>
+        <!-- 위 체크를 끄면 접힌다 -->
+        <div class="customs-body">
         <label class="wide">품목 <select id="customs-category"></select></label>
         <label>관세율 <input data-key="customsRate" type="number" min="0" step="0.5"><span>%</span></label>
         <label>달러 환율 <input data-key="usdRate" type="number" min="0" step="0.1" placeholder="원/달러"><span>원/$</span></label>
@@ -72,13 +87,14 @@
         </div>
         <label>면세 한도 <input data-key="dutyFreeUsd" type="number" min="0" step="1"><span>달러</span></label>
         <p id="customs-result" class="customs-result"></p>
+        </div>
       </div>
 
       <div id="margin-error" class="error" hidden></div>
       <div id="margin-warning" class="warn" hidden></div>
 
       <dl id="margin-result" class="margin-result" hidden>
-        <dt>총원가</dt><dd><span id="r-total"></span><small id="r-total-detail"></small></dd>
+        <dt class="total">총원가</dt><dd class="total"><span id="r-total"></span><small id="r-total-detail"></small></dd>
         <dt>판매 수수료</dt><dd id="r-fee"></dd>
         <dt>순이익</dt><dd id="r-profit"></dd>
         <dt>판매가</dt>
@@ -89,16 +105,29 @@
         <dt>실제 마진율</dt><dd id="r-margin" class="big"></dd>
       </dl>
 
-      <div class="preset-save">
-        <input id="preset-name" type="text" placeholder="설정 이름 (예: 번개장터 + 배대지A)">
-        <button id="btn-preset-save">설정 저장</button>
-        <button id="btn-preset-delete" class="link" hidden>선택한 설정 삭제</button>
+      <!-- 공동구매: 한 박스를 여러 개로 나눠 개당 가격 구하기 -->
+      <div class="split" id="split">
+        <h3>공동구매 <small>박스 총 금액 ÷ 개수 = 개당 가격</small></h3>
+        <div class="cost-inputs split-inputs">
+          <label>나눌 총 금액 <input id="split-total" type="number" min="0" step="100" placeholder="총원가"><span>원</span></label>
+          <small id="split-note" class="split-note"></small>
+          <label class="key">나눌 개수 <input id="split-count" type="number" min="1" step="1" placeholder="개수"><span>개</span></label>
+        </div>
+        <div id="split-error" class="error" hidden></div>
+        <dl id="split-result" class="margin-result split-result" hidden>
+          <dt>개당 원가</dt><dd id="s-cost" class="big"></dd>
+          <dt>개당 추천 판매가</dt><dd id="s-price"></dd>
+          <dt>개당 판매 수수료</dt><dd id="s-fee"></dd>
+          <dt>개당 순이익</dt><dd id="s-profit"></dd>
+        </dl>
       </div>
-      <p id="preset-msg" class="hint"></p>
     </section>
 
-    <!-- 결과 카드: [분석]할 때마다 맨 위에 추가된다 -->
-    <div id="cards" class="cards"></div>
+    <!-- 영역 해석 탭: [분석]할 때마다 결과 카드가 맨 위에 추가된다 -->
+    <section id="cards-panel" role="tabpanel" hidden>
+      <p id="cards-empty" class="cards-empty">아직 해석한 영역이 없어요.<br>위의 [영역 선택]을 누르고 페이지에서 드래그하세요.</p>
+      <div id="cards" class="cards"></div>
+    </section>
   </main>
 
   <details class="settings" id="settings">

@@ -7,7 +7,7 @@ import { fileURLToPath } from "node:url";
 
 const R = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const require = createRequire(import.meta.url);
-const { calcPrice, calcCustoms, MARGIN_DEFAULTS: D } = require(`${R}/margin.js`);
+const { calcPrice, calcCustoms, calcSplit, MARGIN_DEFAULTS: D } = require(`${R}/margin.js`);
 const g = require(`${R}/glossary.js`);
 const sh = require(`${R}/shipping.js`);
 
@@ -38,6 +38,14 @@ ok(r.customs.taxBase === 242000 && r.customs.duty === 19360 && r.customs.vat ===
   "¥1200 = $167 → 과세가격 242,000, 관세 8% 19,360, 부가세 26,136", r.customs);
 ok(calcPrice(1200, { ...D, usdRate: 1400, customsOn: 0 }).totalCost === 242000, "관부가세 끄면 총원가에서 빠짐");
 ok(calcCustoms(1076.9 * 195, 0, { customsRate: 8, usdRate: 1400, dutyFreeUsd: 150 }).dutyFree, "면세 한도 경계 ($149.997 → 면세)");
+
+console.log("=== 공동구매 ===");
+let sp = calcSplit(42000, 10, D);
+ok(sp.ok && sp.perCost === 4200 && sp.perPrice === 5500 && sp.perFee === 193 && sp.perProfit === 1107, "42,000원 ÷ 10개 → 1개 4,200원, 추천 5,500원, 순이익 1,107원", sp);
+ok(calcSplit(10000, 3, D).perCost === 3333, "나누어떨어지지 않으면 원 단위 반올림 (3,333)");
+ok(!calcSplit(10000, 0, D).ok && !calcSplit(10000, 2.5, D).ok, "개수 0·소수 → 오류");
+ok(!calcSplit(0, 3, D).ok, "총 금액 0 → 오류");
+ok(calcSplit(10000, 2, { ...D, feeRate: 90, marginRate: 10 }).perPrice === null, "수수료율 + 마진율 100% 이상 → 개당 원가만");
 
 // ---------- 용어집 ----------
 console.log("=== 용어집 ===");
@@ -99,7 +107,7 @@ vm.createContext(ctx);
 for (const f of ["glossary-data.js", "glossary.js", "llm.js", "free-ocr.js"]) {
   vm.runInContext(fs.readFileSync(`${R}/${f}`, "utf8").replace(/if \(typeof (module|DEFAULT_GLOSSARY_TEXT)[\s\S]*?\n\}\n?/g, ""), ctx, { filename: f });
 }
-vm.runInContext("globalThis.__t = { parseTranslation, translateImageFree, LlmError };", ctx);
+vm.runInContext("globalThis.__t = { parseTranslation, translateImageFree, translateZhToKo, applyGlossary, LlmError };", ctx);
 const t = ctx.__t;
 const pr = t.parseTranslation('```json\n{"lines":[{"src":"价格","ko":"가격"}],"prices_yuan":[{"label":"본품","value":168}]}\n```');
 ok(pr.prices_yuan[0].value === 168, "Claude 응답: 코드블록 표시 제거 후 파싱");
@@ -113,7 +121,13 @@ ok(fmtErr?.kind === "FORMAT" && fmtErr.message === "형식 오류", "JSON이 아
 const free = await t.translateImageFree("x", "http://127.0.0.1:8765");
 ok(free.lines[0].src === "隐藏款 ¥168" && free.lines[0].ko === "히든 상품 ¥168" && free.prices_yuan[0].value === 168,
   "무료 방식: ¥ 오인식 보정 → 용어집으로 중국어가 다 바뀌면 번역기 안 부름 → 가격 추출", free.lines[0]);
-ok(free.lines[1].ko === "[번역]🍑(타오바오)下单" && free.lines[2].ko === "M 52cm", "이모티콘 뜻 붙이기, 한자 없는 줄은 그대로");
+ok(free.lines[1].ko === "🍑(타오바오) [번역]下单" && free.lines[2].ko === "M 52cm", "이모티콘 뜻 붙이기 (뜻은 번역기에 안 보냄), 한자 없는 줄은 그대로", free.lines[1].ko);
+const seg = await t.translateZhToKo(["特六娃头，很新", "出特六", "特六娃衣"]);
+ok(seg[0] === "특육(1/6사이즈) 인형 헤드 [번역]，很新" && seg[1] === "특육(1/6사이즈) 판매" && seg[2] === "특육(1/6사이즈) 인형 옷",
+  "용어집으로 바꾼 한국어는 번역기에 안 넣음 (1/6 세이트 방지), 나머지 중국어만 번역", seg);
+const nl = await t.translateZhToKo(["第一行\n\n  第二行\r\nabc"]);
+ok(nl[0] === "[번역]第一行\n\n  [번역]第二行\r\nabc", "한 덩어리 안의 줄바꿈·들여쓰기는 그대로 두고 줄마다 번역", nl[0]);
+ok(t.applyGlossary("特六 企划 款式 指路官号 隐藏") === "특육(1/6사이즈) 제작 예정 구성 공식계정 안내 히든", "새 용어 (特六·企划·款式·指路官号·隐藏)", t.applyGlossary("特六 企划 款式 指路官号 隐藏"));
 
 console.log(fails ? `\n${fails}개 실패` : "\n모두 통과");
 process.exitCode = fails ? 1 : 0;

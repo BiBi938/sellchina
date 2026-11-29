@@ -49,9 +49,22 @@ async function translateZhToKo(lines, onStatus) {
   const translator = await prepareTranslator(onStatus);
   const out = [];
   for (const line of lines) {
-    // 용어집(glossary.js)으로 은어·업계 용어를 먼저 바꿔 두고, 남은 중국어만 번역한다
-    const pre = typeof applyGlossary === "function" ? applyGlossary(line) : line;
-    out.push(HAN_RE.test(pre) ? await translator.translate(pre) : pre);
+    // 크롬 번역은 줄바꿈을 없애므로, 한 덩어리 안의 줄바꿈은 그대로 두고 줄마다 따로 번역한다
+    const parts = String(line).split(/(\r?\n)/);
+    for (let i = 0; i < parts.length; i += 2) {
+      // 용어집(glossary.js)으로 은어·업계 용어를 먼저 바꾸고, 남은 중국어 조각만 번역기에 보낸다
+      // (바꾼 한국어까지 번역기에 넣으면 망가진다: 특육(1/6사이즈) → "1/6 세이트")
+      const segs = typeof glossarySegments === "function" ? glossarySegments(parts[i]) : [{ text: parts[i], fixed: false }];
+      for (const seg of segs) {
+        if (seg.fixed || !HAN_RE.test(seg.text)) continue;
+        // 앞뒤 공백(들여쓰기 등)은 그대로 둔다
+        const lead = seg.text.match(/^\s*/)[0];
+        const trail = seg.text.match(/\s*$/)[0];
+        seg.text = lead + (await translator.translate(seg.text.trim())) + trail;
+      }
+      parts[i] = typeof joinGlossarySegments === "function" ? joinGlossarySegments(segs) : segs.map((s) => s.text).join("");
+    }
+    out.push(parts.join(""));
   }
   return out;
 }

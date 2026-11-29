@@ -124,5 +124,32 @@ function calcPrice(yuan, settings, salePriceOverride) {
   };
 }
 
+/**
+ * 공동구매: 한 박스의 총 금액을 개수로 똑같이 나눈다.
+ *
+ * 개당 원가 = 총 금액 ÷ 개수 (원 단위 반올림)
+ * 개당 추천 판매가 = 올림(개당 원가 ÷ (1 − 판매 수수료율 − 목표마진율), 올림 단위)
+ * 개당 순이익 = 추천 판매가 − 판매 수수료 − 개당 원가
+ *
+ * @param {number} total 나눌 총 금액 (원) — 보통 총원가
+ * @param {number} count 나눌 개수
+ * @param {Partial<typeof MARGIN_DEFAULTS>} settings 판매 수수료율·목표 마진율·올림 단위
+ */
+function calcSplit(total, count, settings) {
+  const s = { ...MARGIN_DEFAULTS, ...settings };
+  const t = Number(total);
+  const n = Number(count);
+  if (!Number.isFinite(t) || t <= 0) return { ok: false, error: "나눌 총 금액을 입력하세요" };
+  if (!Number.isInteger(n) || n < 1) return { ok: false, error: "개수는 1 이상의 정수로 입력하세요" };
+  const perCost = roundWon(t / n);
+  const fee01 = Number(s.feeRate) / 100;
+  const margin01 = Number(s.marginRate) / 100;
+  if (!(fee01 + margin01 < 1)) return { ok: true, perCost, perPrice: null, perFee: null, perProfit: null };
+  const unit = Number(s.roundUnit) > 0 ? Number(s.roundUnit) : 1;
+  const perPrice = Math.ceil(perCost / (1 - fee01 - margin01) / unit - 1e-9) * unit;
+  const perFee = roundWon((perPrice * Number(s.feeRate)) / 100);
+  return { ok: true, perCost, perPrice, perFee, perProfit: perPrice - perFee - perCost };
+}
+
 // Node에서 테스트할 수 있게 내보낸다 (브라우저에서는 무시됨)
-if (typeof module !== "undefined") module.exports = { calcPrice, calcCustoms, MARGIN_DEFAULTS, CUSTOMS_CATEGORIES };
+if (typeof module !== "undefined") module.exports = { calcPrice, calcCustoms, calcSplit, MARGIN_DEFAULTS, CUSTOMS_CATEGORIES };

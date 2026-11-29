@@ -148,6 +148,43 @@ function applyGlossary(text) {
   return replaced.replace(/\u0002\u0001/g, " ").replace(/[\u0001\u0002]/g, "");
 }
 
+/**
+ * 글을 [용어집으로 바꾼 조각]과 [나머지 조각]으로 나눈다.
+ * 바꾼 한국어를 크롬 번역기에 다시 넣으면 "1/6 세이트"처럼 망가지므로,
+ * 번역기에는 나머지 조각만 보내고 바꾼 조각은 그대로 붙인다.
+ * @returns {{text: string, fixed: boolean}[]}
+ */
+function glossarySegments(text) {
+  if (!glossaryMatcher || !text) return [{ text: text || "", fixed: false }];
+  const out = [];
+  let last = 0;
+  for (const m of text.matchAll(glossaryMatcher.re)) {
+    const e = lookupEntry(m[0]);
+    if (!e || e.noteOnly) continue;
+    if (m.index > last) out.push({ text: text.slice(last, m.index), fixed: false });
+    out.push({ text: isEmojiOnly(m[0]) ? `${m[0]}(${e.ko})` : e.ko, fixed: true });
+    last = m.index + m[0].length;
+  }
+  if (last < text.length) out.push({ text: text.slice(last), fixed: false });
+  return out;
+}
+
+/**
+ * 조각들을 이어 붙인다. 용어집 조각이 글자와 바로 붙으면 띄어 쓴다 (문장부호 앞에서는 붙인다).
+ * @param {{text: string, fixed: boolean}[]} segs
+ */
+function joinGlossarySegments(segs) {
+  let out = "";
+  let prevFixed = false;
+  for (const seg of segs) {
+    if (!seg.text) continue;
+    if (out && (seg.fixed || prevFixed) && /[\p{L}\p{N})\]]$/u.test(out) && /^[^\s,.!?;:，。！？；：、）)\]】」』…~～]/u.test(seg.text)) out += " ";
+    out += seg.text;
+    prevFixed = seg.fixed;
+  }
+  return out;
+}
+
 /** 글에 나온 용어 항목들 (카드의 "용어 설명"에 쓴다, 중복 없음, [설명만] 포함) */
 function findGlossaryTerms(text) {
   if (!glossaryMatcher || !text) return [];
@@ -201,6 +238,8 @@ if (typeof module !== "undefined") {
     parseGlossary,
     setGlossary,
     applyGlossary,
+    glossarySegments,
+    joinGlossarySegments,
     findGlossaryTerms,
     glossaryPromptSection,
     mergeDefaultGlossary,

@@ -136,7 +136,7 @@ try {
   await ev(`document.getElementById('btn-preset-delete').click()`); await sleep(200);
   ok(!(await ev(`[...document.querySelectorAll('#preset-select option')].some(o=>o.textContent==='번개장터 + 배대지A')`)), '선택한 설정 삭제');
   await ev(`document.getElementById('preset-name').value=''; document.getElementById('btn-preset-save').click()`); await sleep(100);
-  ok((await txt('#preset-msg')) === '설정 이름을 입력하세요', '이름 없이 저장 → 안내');
+  ok((await txt('#preset-msg')) === '저장 이름을 입력하세요', '이름 없이 저장 → 안내');
 
   // 수수료율 + 마진율 100% 이상
   await ev(`document.getElementById('btn-margin-reset').click()`); await sleep(100);
@@ -154,6 +154,21 @@ try {
   ok((await val('#yuan')) === '178', '버튼 → 그 가격 입력');
   await ev(`window.__c = addCard('data:image/gif;base64,R0lGODlhAQABAAAAACw=', 'free', ''); __c.showResult({ lines:[{src:'到手价 ¥99', ko:'실구매가 ¥99'}], prices_yuan:[{label:'실구매가', value:99}] }); document.querySelector('.card .card-calc').click()`);
   ok((await val('#yuan')) === '99', '카드 [이 가격으로 계산] → 상품가 99');
+
+  // ---- 공동구매 ----
+  const total = Number((await txt('#r-total')).replace(/[^0-9]/g, ''));
+  ok((await val('#split-total')) === String(total), `나눌 총 금액 = 총원가 자동 (${total})`);
+  await type('#split-count', 3);
+  ok((await txt('#s-cost')) === Math.round(total / 3).toLocaleString('ko-KR') + '원' && !(await ev(`document.getElementById('split-result').hidden`)), '개수 3 → 개당 원가');
+  await type('#split-total', 30000);
+  ok((await txt('#s-cost')) === '10,000원' && (await txt('#s-price')) === '12,500원', '총 금액 직접 입력 30,000 ÷ 3 → 1개 10,000원, 추천 12,500원');
+  await type('#yuan', 120);
+  ok((await val('#split-total')) === '30000', '직접 입력한 총 금액은 상품가가 바뀌어도 유지');
+  await ev(`document.querySelector('#split-note button').click()`);
+  ok((await val('#split-total')) === (await txt('#r-total')).replace(/[^0-9]/g, ''), '[총원가로] → 다시 총원가 따라감');
+  await type('#split-count', 0);
+  ok((await txt('#split-error')).includes('1 이상'), '개수 0 → 안내');
+  await type('#split-count', '');
 
   // ---- 배송 요금표 ----
   await ev(`document.getElementById('btn-margin-reset').click()`); await sleep(100);
@@ -241,7 +256,7 @@ try {
   await ev(`(()=>{const t=document.getElementById('glossary-text'); t.value = t.value + '\\n现货 : 즉시배송 | 재고 있음\\n콜론 없는 줄'; document.getElementById('btn-glossary-save').click();})()`);
   await sleep(200);
   const gmsg = await txt('#glossary-msg');
-  ok(gmsg.includes('용어 217개') && gmsg.includes('형식이 틀린 줄 1개'), `저장 + 틀린 줄 알림 (${gmsg})`);
+  ok(gmsg.includes('용어 224개') && gmsg.includes('형식이 틀린 줄 1개'), `저장 + 틀린 줄 알림 (${gmsg})`);
   ok((await ev(`applyGlossary('现货 隐藏')`)) === '즉시배송 히든', '저장한 새 용어가 바로 번역에 적용');
   await cdp('Page.reload'); await sleep(1000);
   ok((await val('#glossary-text')).includes('现货 : 즉시배송') && (await ev(`applyGlossary('现货')`)) === '즉시배송', '패널을 다시 열어도 내 용어집 유지');

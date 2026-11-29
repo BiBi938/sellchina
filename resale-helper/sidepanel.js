@@ -23,6 +23,34 @@ const els = {
   keyMsg: $("key-msg"),
 };
 
+// ---------- 탭 (마진 계산 / 영역 해석) ----------
+
+const tabs = {
+  margin: { btn: $("tab-margin"), panel: $("margin") },
+  cards: { btn: $("tab-cards"), panel: $("cards-panel") },
+};
+
+/** @param {"margin"|"cards"} name */
+function showTab(name) {
+  for (const [key, t] of Object.entries(tabs)) {
+    const on = key === name;
+    t.btn.setAttribute("aria-selected", String(on));
+    t.panel.hidden = !on;
+  }
+  window.scrollTo({ top: 0 });
+}
+tabs.margin.btn.addEventListener("click", () => showTab("margin"));
+tabs.cards.btn.addEventListener("click", () => showTab("cards"));
+
+// 카드 수를 탭에 표시하고, 카드가 없으면 안내 문구를 보인다
+function updateCardCount() {
+  const n = els.cards.children.length;
+  $("card-count").hidden = n === 0;
+  $("card-count").textContent = String(n);
+  $("cards-empty").hidden = n > 0;
+}
+new MutationObserver(updateCardCount).observe(els.cards, { childList: true });
+
 let myWindowId = null; // 이 패널이 열린 창
 let busy = false; // 분석 중 (중복 요청 방지)
 
@@ -480,6 +508,7 @@ async function processRegion(region) {
     const s = await getSettings();
     const engine = s.engine;
     const card = addCard(crop.dataUrl, engine, region.pageText);
+    showTab("cards");
     try {
       let result;
       if (engine === "free") {
@@ -540,15 +569,15 @@ let presets = []; // [{ name, settings }]
 
 const won = (n) => `${Math.round(n).toLocaleString("ko-KR")}원`;
 
-/** 입력값이 바뀔 때마다 즉시 다시 계산한다 */
-function recalc() {
+/** 마진 계산 결과를 그린다. 성공하면 계산 결과, 아니면 null */
+function recalcMargin() {
   const yuanText = marginEls.yuan.value.trim();
   marginEls.error.hidden = true;
   marginEls.warning.hidden = true;
   if (!yuanText) {
     marginEls.result.hidden = true;
     renderCustoms(null);
-    return;
+    return null;
   }
   const r = calcPrice(Number(yuanText), marginSettings, salePriceOverride);
   if (!r.ok) {
@@ -556,7 +585,7 @@ function recalc() {
     marginEls.result.hidden = true;
     marginEls.error.hidden = false;
     marginEls.error.textContent = r.error;
-    return;
+    return null;
   }
   if (r.warning) {
     marginEls.warning.hidden = false;
@@ -592,7 +621,74 @@ function recalc() {
   // 실제 마진율이 목표 마진율보다 낮으면 빨간 글자
   marginEls.margin.textContent = `${(r.marginRate * 100).toFixed(1)}%`;
   marginEls.margin.classList.toggle("red", r.belowTarget);
+  return r;
 }
+
+/** 입력값이 바뀔 때마다 즉시 다시 계산한다 (마진 계산 + 공동구매) */
+function recalc() {
+  const r = recalcMargin();
+  lastTotalCost = r ? r.totalCost : null;
+  renderSplit();
+}
+
+// ---------- 공동구매 ----------
+
+const splitEls = {
+  total: $("split-total"),
+  count: $("split-count"),
+  note: $("split-note"),
+  error: $("split-error"),
+  result: $("split-result"),
+  cost: $("s-cost"),
+  price: $("s-price"),
+  fee: $("s-fee"),
+  profit: $("s-profit"),
+};
+let lastTotalCost = null; // 마진 계산의 총원가 (없으면 null)
+let splitTotalOverride = false; // 나눌 총 금액을 직접 입력했는지
+
+function renderSplit() {
+  // 직접 입력하지 않았으면 총원가를 그대로 따라간다
+  if (!splitTotalOverride) splitEls.total.value = lastTotalCost == null ? "" : String(lastTotalCost);
+  splitEls.total.classList.toggle("override", splitTotalOverride);
+  splitEls.note.replaceChildren();
+  if (splitTotalOverride) {
+    splitEls.note.append("직접 입력한 금액");
+    if (lastTotalCost != null) {
+      const back = el("button", "mini", "총원가로");
+      back.addEventListener("click", () => {
+        splitTotalOverride = false;
+        renderSplit();
+      });
+      splitEls.note.append(back);
+    }
+  } else {
+    splitEls.note.textContent = lastTotalCost == null ? "상품가를 넣으면 총원가가 들어옵니다 (직접 입력도 가능)" : "위 총원가를 자동으로 가져옴";
+  }
+
+  splitEls.error.hidden = true;
+  splitEls.result.hidden = true;
+  if (!splitEls.count.value.trim() || !splitEls.total.value.trim()) return;
+  const sp = calcSplit(Number(splitEls.total.value), Number(splitEls.count.value), marginSettings);
+  if (!sp.ok) {
+    splitEls.error.hidden = false;
+    splitEls.error.textContent = sp.error;
+    return;
+  }
+  splitEls.result.hidden = false;
+  splitEls.cost.textContent = won(sp.perCost);
+  splitEls.price.textContent = sp.perPrice == null ? "-" : won(sp.perPrice);
+  splitEls.fee.textContent = sp.perFee == null ? "-" : won(sp.perFee);
+  splitEls.profit.textContent = sp.perProfit == null ? "-" : won(sp.perProfit);
+  splitEls.profit.classList.toggle("red", sp.perProfit != null && sp.perProfit < 0);
+}
+
+splitEls.total.addEventListener("input", () => {
+  splitTotalOverride = splitEls.total.value.trim() !== "";
+  renderSplit();
+});
+splitEls.count.addEventListener("input", renderSplit);
+
 
 /** 새 상품가가 들어오면 판매가는 다시 추천가로 계산한다 */
 function setYuan(value) {
@@ -629,7 +725,7 @@ function offerPrices(prices, scroll) {
       marginEls.choices.append(btn);
     }
   }
-  if (scroll) marginEls.section.scrollIntoView({ behavior: "smooth", block: "start" });
+  if (scroll) showTab("margin"); // 카드의 [이 가격으로 계산] → 마진 계산 탭으로
 }
 
 function fillCostInputs() {
@@ -1081,7 +1177,7 @@ function setPresetMsg(text, kind) {
 
 function renderPresets() {
   const selected = marginEls.presetSelect.value;
-  marginEls.presetSelect.replaceChildren(el("option", null, presets.length ? "저장한 설정 불러오기" : "저장한 설정 없음"));
+  marginEls.presetSelect.replaceChildren(el("option", null, presets.length ? "설정 불러오기" : "저장한 설정 없음"));
   marginEls.presetSelect.firstChild.value = "";
   for (const p of presets) {
     const opt = el("option", null, p.name);
@@ -1104,7 +1200,7 @@ async function savePresets() {
 async function saveCurrentAsPreset() {
   const name = marginEls.presetName.value.trim();
   if (!name) {
-    setPresetMsg("설정 이름을 입력하세요", "bad");
+    setPresetMsg("저장 이름을 입력하세요", "bad");
     marginEls.presetName.focus();
     return;
   }
