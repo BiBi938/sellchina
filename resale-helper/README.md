@@ -1,6 +1,6 @@
-<p align="center"><img src="icons/logo.png" width="160" alt="번역·마진 도우미 로고"></p>
+<p align="center"><img src="icons/logo.png" width="160" alt="Sell_China 로고"></p>
 
-# 중국 상품 번역·마진 도우미 (크롬 확장)
+# Sell_China — 중국 상품 번역·마진 도우미 (크롬 확장)
 
 중국 쇼핑·중고 사이트(타오바오, 티몰, 시엔위, 샤오홍슈/RedNote — 그 밖의 사이트도 가능)에서 상품 페이지의 **필요한 영역만 골라**
 사진 속 중국어를 한국어로 번역하고, 한국 판매가와 마진을 바로 계산합니다.

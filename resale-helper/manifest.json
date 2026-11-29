@@ -1,6 +1,6 @@
 {
   "manifest_version": 3,
-  "name": "중국 상품 번역·마진 도우미",
+  "name": "Sell_China",
   "version": "0.1.0",
   "description": "중국 상품 페이지에서 고른 영역의 사진 속 글자를 번역하고 마진을 계산합니다.",
   "permissions": ["sidePanel", "activeTab", "scripting", "storage", "tabs"],
@@ -42,7 +42,7 @@
     "128": "icons/icon128.png"
   },
   "action": {
-    "default_title": "번역·마진 도우미 열기",
+    "default_title": "Sell_China 열기",
     "default_icon": {
       "16": "icons/icon16.png",
       "32": "icons/icon32.png"

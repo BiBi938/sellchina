@@ -11,7 +11,8 @@ body {
   min-height: 100vh;
 }
 
-h1 { font-size: 16px; margin: 0 0 10px; }
+h1 { font-size: 16px; margin: 0 0 10px; color: #d93025; }
+h1 .subtitle { font-size: 11px; font-weight: normal; color: #888; margin-left: 4px; }
 
 .top {
   padding: 12px;

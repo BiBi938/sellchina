@@ -319,7 +319,7 @@
     const typedW = Number(ui.inputW.value);
     const typedH = Number(ui.inputH.value);
     if (!(typedW >= MIN_SIZE && typedH >= MIN_SIZE) || box.w < MIN_SIZE || box.h < MIN_SIZE) {
-      console.error("[번역·마진 도우미] 영역이 너무 작습니다:", { ...box, typedW, typedH });
+      console.error("[Sell_China] 영역이 너무 작습니다:", { ...box, typedW, typedH });
       ui.msg.textContent = "영역이 너무 작습니다";
       return;
     }
@@ -330,7 +330,7 @@
     try {
       pageText = collectPageText(region);
     } catch (err) {
-      console.error("[번역·마진 도우미] 페이지 글자 수집 실패:", err);
+      console.error("[Sell_China] 페이지 글자 수집 실패:", err);
     }
 
     // 빨간 테두리·툴바가 캡처에 찍히지 않도록 숨기고, 화면에 반영될 때까지 두 프레임 기다린다
@@ -349,7 +349,7 @@
         pageText, // 박스 안 페이지 글자 (LLM에 보내지 않고 패널에 그대로 표시)
       });
     } catch (err) {
-      console.error("[번역·마진 도우미] REGION_SELECTED 전송 실패:", err);
+      console.error("[Sell_China] REGION_SELECTED 전송 실패:", err);
       res = { ok: false, error: "확장 프로그램과 연결이 끊겼습니다 — 페이지를 새로고침하세요" };
     }
 
@@ -357,7 +357,7 @@
       // 패널을 열지 못한 경우 등: 오버레이를 다시 보여주고 안내한다
       host.style.display = "";
       busy = false;
-      console.error("[번역·마진 도우미] 분석 시작 실패:", res);
+      console.error("[Sell_China] 분석 시작 실패:", res);
       ui.msg.textContent = res?.error || "분석을 시작하지 못했습니다";
     }
     // 성공하면 사이드 패널이 캡처 직후 END_SELECT를 보내 오버레이를 없앤다
@@ -436,7 +436,7 @@
       const count = await ptTranslateNodes(nodes);
       chrome.runtime.sendMessage({ type: "PAGE_TRANSLATE_DONE", on: pt.on, count: pt.originals.size, added: count }).catch(() => {});
     } catch (err) {
-      console.error("[번역·마진 도우미] 페이지 번역 실패:", err);
+      console.error("[Sell_China] 페이지 번역 실패:", err);
       chrome.runtime.sendMessage({ type: "PAGE_TRANSLATE_DONE", on: pt.on, error: err?.message || String(err) }).catch(() => {});
     } finally {
       pt.running = false;
