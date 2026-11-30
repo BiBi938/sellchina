@@ -31,7 +31,6 @@
 | 처음 설치 | [python.org](https://www.python.org)에서 Python 3.12 설치 ("Add python.exe to PATH" 체크) → `ocr-server\설치.bat` 더블클릭 (1~2GB, 10~20분) |
 | 쓸 때마다 | `ocr-server\OCR서버_켜기.bat` 더블클릭 → "OCR 서버 실행 중"이 나오면 준비 완료 (30초~1분). **창을 닫으면 서버가 꺼집니다** |
 
-- 공지함 프로젝트의 EasyOCR 환경(`Desktop\공지함_서버판_소스코드\gongjiham-server\ml\.venv`)이 있는 PC는 설치 없이 그 환경을 자동으로 씁니다.
 - 자세한 내용: `ocr-server\사용법.txt`
 
 ### 1-3. Claude 방식 (선택, 유료)
