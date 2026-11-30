@@ -328,6 +328,23 @@ try {
   await type('[data-key="forwarderFee"]', 8000); await sleep(100);
   await cdp('Page.reload'); await sleep(1000);
   ok((await val('[data-key="forwarderFee"]')) === '8000', '그 뒤에 직접 넣은 8,000원은 그대로 유지');
+
+  // 무게로 자동으로 채운 배송비: 무게처럼 저장하지 않고, 무게를 지우면 같이 비운다
+  await type('[data-key="forwarderFee"]', ''); await type('#ship-weight', 1.2);
+  ok((await val('[data-key="forwarderFee"]')) === '14351', '무게 1.2kg → 배송비 자동 14,351원');
+  await type('#ship-weight', '');
+  ok((await val('[data-key="forwarderFee"]')) === '', '무게를 지우면 자동으로 채운 배송비도 비움');
+  await type('#ship-weight', 1.2); await sleep(100);
+  await cdp('Page.reload'); await sleep(1000);
+  ok((await val('#ship-weight')) === '' && (await val('[data-key="forwarderFee"]')) === '', '패널을 다시 열면 무게 없이 배송비만 남지 않음');
+  await type('[data-key="forwarderFee"]', 9000); await type('#ship-weight', '');
+  ok((await val('[data-key="forwarderFee"]')) === '9000', '직접 넣은 배송비는 무게 칸을 비워도 그대로');
+  await sleep(100); await cdp('Page.reload'); await sleep(1000);
+  ok((await val('[data-key="forwarderFee"]')) === '9000', '직접 넣은 배송비는 다시 열어도 그대로');
+  // 예전 버전이 저장해 둔 자동 배송비(요금표 금액과 같음): 한 번만 비운다
+  await ev(`__store.marginSettings.forwarderFee = 14351; delete __store.forwarderAutoCleared; sessionStorage.setItem('store', JSON.stringify(__store))`);
+  await cdp('Page.reload'); await sleep(1000);
+  ok((await val('[data-key="forwarderFee"]')) === '', '예전에 저장된 자동 배송비(요금표 금액) → 빈칸으로');
 } catch (e) { fails++; console.log('ERROR', e.message); }
 console.log(fails ? `\n${fails}개 실패` : '\n모두 통과');
 process.exitCode = fails ? 1 : 0;

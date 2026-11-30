@@ -48,7 +48,7 @@ node tests/panel.test.mjs         # 테스트 파일 하나만 (PASS/FAIL 줄이
 **마진 계산** (`margin.js` 순수 함수 `calcPrice`, `calcCustoms`, `calcSplit`):
 - 입력칸은 `data-key` 속성으로 `marginSettings`와 묶이고, 바뀔 때마다 `chrome.storage.local.marginSettings`에 저장됩니다. 프리셋은 `marginPresets`(과세환율 `usdRate`와 무게는 제외).
 - 수수료를 먼저 원 단위로 반올림한 뒤 순이익을 계산합니다(PRD 예시 ¥168 → 7,972원). `forwarderFee` 기본값은 0이고 빈칸으로 보여 줍니다. 테스트의 PRD 예시값은 `forwarderFee: 8000`을 명시해서 씁니다.
-- 배송비: `shipping.js`가 요금표에서 무게(0.5kg 올림)로 요금을 찾아 `forwarderFee`를 채웁니다. 기본은 **실무게**(실제 영수증 근거), [부피무게 적용] 체크 시 max(실무게, 가로×세로×높이÷나눗수).
+- 배송비: `shipping.js`가 요금표에서 무게(0.5kg 올림)로 요금을 찾아 `forwarderFee`를 채웁니다. 이렇게 자동으로 채운 값(`shipFeeAuto`)은 무게처럼 저장·프리셋에 넣지 않고, 무게를 지우면 같이 비웁니다. 기본은 **실무게**(실제 영수증 근거), [부피무게 적용] 체크 시 max(실무게, 가로×세로×높이÷나눗수).
 - 결과 도장(`#r-stamp`)은 빨간 \* 필수 칸(상품가·환율·실무게·목표 마진율)을 사용자가 모두 채우고, 실제 마진율 줄이 화면에 보일 때(IntersectionObserver, 고정 헤더 높이 제외) 찍힙니다.
 
 ## 테스트 작성 방식

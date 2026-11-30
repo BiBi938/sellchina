@@ -832,6 +832,9 @@ const shipEls = {
   tableMsg: $("ship-table-msg"),
 };
 let userShipTables = []; // [{ name, text }]
+// 배대지 배송비를 무게로 자동으로 채웠는지. 자동 값은 무게처럼 상품마다 다르므로 저장하지 않고,
+// 무게를 지우면 같이 비운다 (안 그러면 패널을 다시 열었을 때 무게 없이 배송비만 남는다)
+let shipFeeAuto = false;
 const shipParsed = new Map(); // 요금표 이름 → parseRateTable 결과
 
 function allShipTables() {
@@ -896,6 +899,14 @@ function applyShipping() {
   const fail = (text, kind) => {
     shipEls.fee.classList.remove("auto");
     setHint(shipEls.msg, text, kind);
+    if (shipFeeAuto) {
+      // 무게로 채웠던 배송비는 무게가 없어지면 같이 비운다
+      shipFeeAuto = false;
+      marginSettings.forwarderFee = 0;
+      shipEls.fee.value = "";
+      saveCurrentMarginSettings();
+      recalc();
+    }
   };
 
   // 요금을 매길 무게: 적용이 켜져 있으면 큰 값, 꺼져 있으면 실무게
@@ -914,6 +925,7 @@ function applyShipping() {
   if (!r.ok) return fail(r.error, "bad");
 
   marginSettings.forwarderFee = r.fee;
+  shipFeeAuto = true;
   shipEls.fee.value = String(r.fee);
   shipEls.fee.classList.add("auto");
 
@@ -1194,7 +1206,27 @@ async function saveCustomsKey() {
 
 /** 지금 입력값은 다음에 패널을 열 때도 그대로 나오도록 저장해 둔다 */
 function saveCurrentMarginSettings() {
-  chrome.storage.local.set({ marginSettings }).catch((err) => console.error("마진 입력값 저장 실패:", err));
+  // 무게로 자동으로 채운 배송비는 저장하지 않는다 (무게도 저장하지 않으므로)
+  const toSave = shipFeeAuto ? { ...marginSettings, forwarderFee: 0 } : marginSettings;
+  chrome.storage.local.set({ marginSettings: toSave }).catch((err) => console.error("마진 입력값 저장 실패:", err));
+}
+
+/**
+ * 예전 버전은 무게로 자동으로 채운 배송비까지 저장했다. 저장된 배송비가 요금표에 있는 금액과
+ * 똑같으면 자동 값으로 보고 한 번만 비운다 (직접 넣은 값은 보통 요금표 금액과 다르다).
+ */
+async function clearStaleAutoShipFee() {
+  const { forwarderAutoCleared } = await chrome.storage.local.get("forwarderAutoCleared");
+  if (forwarderAutoCleared) return;
+  const fee = Number(marginSettings.forwarderFee);
+  const inTable = fee > 0 && allShipTables().some((t) => parsedTable(t).rows.some((row) => row.fees.includes(fee)));
+  if (inTable && !shipFeeAuto) {
+    marginSettings.forwarderFee = 0;
+    fillCostInputs();
+    recalc();
+  }
+  await chrome.storage.local.set({ forwarderAutoCleared: true });
+  if (inTable) saveCurrentMarginSettings();
 }
 
 async function loadMarginSettings() {
@@ -1216,8 +1248,10 @@ function onCostInput(e) {
   const v = e.target.value.trim();
   if (e.target.type === "checkbox") marginSettings[key] = e.target.checked ? 1 : 0;
   else if (key === "usdRate") marginSettings[key] = v === "" ? 0 : Number(v); // 비우면 관부가세 계산 안 함
+  else if (key === "forwarderFee") marginSettings[key] = v === "" ? 0 : Number(v); // 비우면 배송비 0 (기본도 빈칸)
   else marginSettings[key] = v === "" ? NaN : Number(v); // 비우면 계산에서 "숫자를 확인하세요"
   if (key === "customsRate") syncCustomsCategory();
+  if (key === "forwarderFee") shipFeeAuto = false; // 직접 넣은 값은 저장한다
   if (key === "forwarderFee" && shipEls.fee.classList.contains("auto")) {
     // 배송비를 직접 고치면 무게로 찾은 값 대신 그 값을 쓴다
     clearShipInputs();
@@ -1238,6 +1272,7 @@ function onSalePriceInput() {
 
 async function resetMarginSettings() {
   marginSettings = { ...MARGIN_DEFAULTS, usdRate: marginSettings.usdRate }; // 불러온 과세환율은 유지
+  shipFeeAuto = false;
   salePriceOverride = null;
   splitPriceOverride = null;
   saveCurrentMarginSettings();
@@ -1301,6 +1336,7 @@ async function saveCurrentAsPreset() {
   settings.shipTable = ship.table.name;
   settings.shipCol = ship.col;
   settings.shipVolumeOn = marginSettings.shipVolumeOn ? 1 : 0;
+  if (shipFeeAuto) settings.forwarderFee = 0; // 무게로 찾은 배송비는 상품마다 다르므로 저장하지 않음
   const i = presets.findIndex((p) => p.name === name);
   if (i >= 0) presets[i] = { name, settings };
   else presets.push({ name, settings });
@@ -1316,6 +1352,7 @@ function loadPreset(name) {
   const p = presets.find((x) => x.name === name);
   if (!p) return;
   marginSettings = { ...MARGIN_DEFAULTS, ...p.settings, usdRate: marginSettings.usdRate };
+  shipFeeAuto = false; // 불러온 배송비는 설정에 저장된 값 (무게가 없으면 그대로 둔다)
   fillCostInputs();
   applyShipping(); // 무게가 있으면 불러온 요금표로 배송비를 다시 계산
   saveCurrentMarginSettings();
@@ -1516,6 +1553,7 @@ chrome.tabs.onUpdated.addListener((_tabId, info, tab) => {
   fillCustomsCategories();
   await loadMarginSettings();
   await loadShipTables();
+  await clearStaleAutoShipFee();
   await loadCustomsKey();
   autoFetchUsdRate().catch((err) => console.error("과세환율 자동 불러오기 실패:", err));
   await refreshPageTranslateButton();
