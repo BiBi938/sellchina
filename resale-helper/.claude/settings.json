@@ -1,0 +1,29 @@
+{
+  "hooks": {
+    "PostToolUse": [
+      {
+        "matcher": "Edit|Write",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node \"$CLAUDE_PROJECT_DIR/.claude/hooks/auto-test.mjs\" edit",
+            "timeout": 90,
+            "statusMessage": "단위 테스트 실행 중..."
+          }
+        ]
+      }
+    ],
+    "Stop": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node \"$CLAUDE_PROJECT_DIR/.claude/hooks/auto-test.mjs\" stop",
+            "timeout": 300,
+            "statusMessage": "전체 테스트 실행 중..."
+          }
+        ]
+      }
+    ]
+  }
+}

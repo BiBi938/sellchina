@@ -1,5 +1,7 @@
 // 모든 테스트 실행: node tests/run-all.mjs   (브라우저 테스트 빼기: --unit)
 import { spawnSync } from "node:child_process";
+import fs from "node:fs";
+import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -34,3 +36,10 @@ for (const [name, file] of tests) {
 }
 console.log(failed ? `\n${failed}개 테스트 묶음 실패` : "\n전체 통과");
 process.exitCode = failed ? 1 : 0;
+
+// 전체 테스트가 통과하면, 자동 테스트 훅(.claude/hooks/auto-test.mjs)의 "전체 테스트 필요" 표시를 지운다
+if (!failed && !unitOnly) {
+  try {
+    fs.rmSync(path.join(os.tmpdir(), "resale-helper-tests", "needs-full-test"), { force: true });
+  } catch {}
+}
