@@ -304,7 +304,9 @@ try {
   await ev(`(()=>{const t=document.getElementById('glossary-text'); t.value = t.value + '\\n现货 : 즉시배송 | 재고 있음\\n콜론 없는 줄'; document.getElementById('btn-glossary-save').click();})()`);
   await sleep(200);
   const gmsg = await txt('#glossary-msg');
-  ok(gmsg.includes('용어 224개') && gmsg.includes('형식이 틀린 줄 1개'), `저장 + 틀린 줄 알림 (${gmsg})`);
+  // 기본 용어 수 + 방금 넣은 现货 1개 (기본 용어를 추가해도 이 테스트는 고칠 필요 없음)
+  const expectTerms = (await ev(`parseGlossary(DEFAULT_GLOSSARY_TEXT).entries.length`)) + 1;
+  ok(gmsg.includes(`용어 ${expectTerms}개`) && gmsg.includes('형식이 틀린 줄 1개'), `저장 + 틀린 줄 알림 (${gmsg})`);
   ok((await ev(`applyGlossary('现货 隐藏')`)) === '즉시배송 히든', '저장한 새 용어가 바로 번역에 적용');
   await cdp('Page.reload'); await sleep(1000);
   ok((await val('#glossary-text')).includes('现货 : 즉시배송') && (await ev(`applyGlossary('现货')`)) === '즉시배송', '패널을 다시 열어도 내 용어집 유지');

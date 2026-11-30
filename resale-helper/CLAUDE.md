@@ -43,7 +43,7 @@ node tests/panel.test.mjs         # 테스트 파일 하나만 (PASS/FAIL 줄이
 - 한 줄 형식 `원문1 / 원문2 : 번역 | 설명`, `[설명만]`(뜻만 보여주고 바꾸지 않음), `出~ : ~ 판매` 같은 `~` 조합 규칙, 긴 원문 우선, 같은 원문은 아래 줄이 우선, 한 글자 한자는 단독일 때만.
 - **용어집으로 바꾼 한국어는 번역기에 다시 넣지 않습니다**: `glossarySegments`로 바꾼 조각/나머지를 나눠 나머지 중국어만 번역하고 `joinGlossarySegments`로 붙입니다 (안 그러면 "특육(1/6사이즈)" → "1/6 세이트"처럼 깨짐).
 - 사용자 용어집은 `chrome.storage.local`의 `glossaryText`. [기본 용어 합치기]는 **없는 원문만** 추가하므로, 기존 용어의 뜻을 바꾸면 사용자에게 직접 고치라고 안내해야 합니다.
-- 새 용어를 넣을 때: 일반 단어와 겹치는지(겹치면 `[설명만]`), `出`+용어로 잘리는지 확인. 기본 용어 수가 바뀌면 `panel.test.mjs`의 "용어 N개" 기대값도 바뀝니다.
+- 용어 추가·수정은 프로젝트 스킬 **`glossary-add`**(`.claude/skills/glossary-add/`)의 순서를 따릅니다: `scripts/term.mjs check`로 기존·겹침 확인 → 일반 단어와 겹치면 `[설명만]` → 분류 안에 넣기 → `term.mjs preview`로 예문 확인 → 사용자에게 [기본 용어 합치기]/직접 수정 안내. `panel.test.mjs`의 용어 개수는 자동 계산이라 고칠 필요 없습니다.
 
 **마진 계산** (`margin.js` 순수 함수 `calcPrice`, `calcCustoms`, `calcSplit`):
 - 입력칸은 `data-key` 속성으로 `marginSettings`와 묶이고, 바뀔 때마다 `chrome.storage.local.marginSettings`에 저장됩니다. 프리셋은 `marginPresets`(과세환율 `usdRate`와 무게는 제외).
