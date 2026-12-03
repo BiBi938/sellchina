@@ -28,7 +28,10 @@ try {
   const t = sent.pageText;
   ok(t.includes('상품 설명: 새 제품 미개봉'), '박스 안 글자 포함');
   ok(t.includes('사이즈 M, 가슴둘레 52cm'), '박스 안 여러 줄 글자 포함 (공백 정리)');
-  ok(t.includes('경계에 걸친 글자'), '박스 경계에 걸친 글자 포함');
+  ok(!t.includes('경계에 걸친 글자'), '박스 경계에 살짝 걸친 글자 제외 (가운데가 박스 밖)');
+  ok(t.includes('대부분 안쪽 글자'), '박스 경계를 조금 넘지만 가운데가 안쪽인 글자 포함');
+  ok(!t.includes('팔로우'), '박스 위쪽 가장자리에 걸친 글자 제외');
+  ok(!t.includes('가려진 글자'), '다른 요소(그림)에 가려진 글자 제외');
   ok(!t.includes('댓글') && !t.includes('메뉴'), '박스 밖 댓글·메뉴 제외');
   ok(!t.includes('숨김') && !t.includes('크기 0'), 'display:none / visibility:hidden / opacity 0 / 크기 0 제외');
   ok(!t.includes('스크립트') && !t.includes('.x{}'), 'script·style 글자 제외');

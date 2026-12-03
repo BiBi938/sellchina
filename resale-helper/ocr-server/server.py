@@ -16,7 +16,7 @@ import time
 import numpy as np
 import uvicorn
 from fastapi import FastAPI, HTTPException
-from PIL import Image
+from PIL import Image, ImageOps
 from pydantic import BaseModel
 
 PORT = int(os.environ.get('OCR_PORT', '8765'))
@@ -24,6 +24,9 @@ PORT = int(os.environ.get('OCR_PORT', '8765'))
 OCR_SCALE = float(os.environ.get('OCR_SCALE', '2'))
 OCR_MAX_SIDE = int(os.environ.get('OCR_MAX_SIDE', '2400'))
 MIN_CONFIDENCE = 0.1  # 이보다 확신이 낮은 조각은 버린다 (잡음)
+# 처음에 못 읽었을 때 다시 시도: 짧은 변이 이 값보다 작으면 더 키운다 (최대 RETRY_MAX_SCALE배)
+RETRY_MIN_SIDE = int(os.environ.get('OCR_RETRY_MIN_SIDE', '240'))
+RETRY_MAX_SCALE = float(os.environ.get('OCR_RETRY_MAX_SCALE', '4'))
 MAX_IMAGE_BYTES = 20 * 1024 * 1024
 
 app = FastAPI(title='중국 상품 OCR 서버')
@@ -76,13 +79,50 @@ def group_rows(results):
     return lines
 
 
-def read_lines(img):
-    img = img.convert('RGB')
-    scale = min(OCR_SCALE, OCR_MAX_SIDE / max(img.width, img.height))
+def _resize(img, scale):
+    scale = min(scale, OCR_MAX_SIDE / max(img.width, img.height))
     if scale > 1.05:
         img = img.resize((round(img.width * scale), round(img.height * scale)), Image.LANCZOS)
-    arr = np.array(img)[:, :, ::-1]  # RGB -> BGR (OpenCV 순서)
-    return group_rows(_reader.readtext(arr, detail=1))
+    return img
+
+
+def _pad(img, px=24):
+    """가장자리에 붙은 글자도 찾도록 여백을 둔다 (흰 바탕 기준, 회색조 이미지)"""
+    out = Image.new(img.mode, (img.width + 2 * px, img.height + 2 * px), 255)
+    out.paste(img, (px, px))
+    return out
+
+
+def _to_bgr(img):
+    img = img.convert('RGB')
+    return np.array(img)[:, :, ::-1]  # RGB -> BGR (OpenCV 순서)
+
+
+def ocr_variants(img):
+    """처음 방법으로 한 줄도 못 읽었을 때 차례로 다시 시도할 이미지들.
+    (흰 글자에 검은 테두리를 두른 장식 글씨, 작은 배너, 가장자리에 붙은 글자 대비)
+    (이름, 이미지, readtext 추가 설정) 순서로 돌려준다."""
+    gray = ImageOps.autocontrast(img.convert('L'), cutoff=1)
+    # 짧은 변이 RETRY_MIN_SIDE보다 작으면 그만큼 더 키운다 (최대 RETRY_MAX_SCALE배)
+    big = max(OCR_SCALE, min(RETRY_MAX_SCALE, RETRY_MIN_SIDE / max(1, min(img.width, img.height))))
+    gray_big = _resize(gray, big)
+    yield '대비 강화', _pad(gray_big), {}
+    yield '색 반전', _pad(ImageOps.invert(gray_big)), {}
+    yield '민감하게', _pad(gray_big), {'text_threshold': 0.5, 'low_text': 0.3}
+
+
+def read_lines(img):
+    img = img.convert('RGB')
+    lines = group_rows(_reader.readtext(_to_bgr(_resize(img, OCR_SCALE)), detail=1))
+    if lines:
+        return lines
+    # 한 줄도 못 읽었으면 보정한 이미지로 다시 시도한다 (못 찾을 때만 하므로 평소 속도는 그대로)
+    for name, variant, opts in ocr_variants(img):
+        lines = group_rows(_reader.readtext(_to_bgr(variant), detail=1, **opts))
+        if lines:
+            print(f'  처음엔 글자를 못 찾아 "{name}" 방식으로 다시 읽음')
+            return lines
+    return []
 
 
 class OcrReq(BaseModel):

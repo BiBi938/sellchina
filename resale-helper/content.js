@@ -260,6 +260,21 @@
   const overlaps = (r, b) =>
     r.width > 0 && r.height > 0 && r.right > b.x && r.left < b.x + b.w && r.bottom > b.y && r.top < b.y + b.h;
 
+  /** 점 (x, y)가 박스 안에 있는지 */
+  const isInside = (x, y, b) => x >= b.x && x <= b.x + b.w && y >= b.y && y <= b.y + b.h;
+
+  /**
+   * 점 (x, y)에서 글자의 요소보다 위에 다른 요소가 덮고 있는지 (그림 뒤에 깔린 글자 등).
+   * 확장 자신의 오버레이(host)는 건너뛴다. 글자 요소나 그 조상·자손이 먼저 나오면 보이는 것으로 본다.
+   */
+  function isCovered(elem, x, y) {
+    for (const top of document.elementsFromPoint(x, y)) {
+      if (host && (top === host || host.contains(top))) continue;
+      return !(top === elem || elem.contains(top) || top.contains(elem));
+    }
+    return false;
+  }
+
   /** 보이지 않는 요소(display:none, visibility:hidden, opacity 0, 숨겨진 조상)인지 */
   function isHidden(elem) {
     if (typeof elem.checkVisibility === "function") {
@@ -300,7 +315,15 @@
       range.selectNodeContents(node);
       // 전체 범위로 먼저 걸러내고(PRD), 여러 줄로 감긴 글자는 실제 줄 단위로 다시 확인한다
       if (!overlaps(range.getBoundingClientRect(), b)) continue; // 크기 0이면 여기서 빠진다
-      if (![...range.getClientRects()].some((r) => overlaps(r, b))) continue;
+      // 박스 가장자리에 살짝 걸친 글자(작성자 이름·팔로우 버튼 등)는 빼고,
+      // 줄의 가운데 점이 박스 안에 있고 그 점에서 실제로 보이는(다른 요소에 가려지지 않은) 줄이 있을 때만 넣는다
+      const visibleLine = [...range.getClientRects()].some((r) => {
+        if (!overlaps(r, b)) return false;
+        const cx = r.left + r.width / 2;
+        const cy = r.top + r.height / 2;
+        return isInside(cx, cy, b) && !isCovered(parent, cx, cy);
+      });
+      if (!visibleLine) continue;
 
       texts.push(text);
       total += text.length + 1;
