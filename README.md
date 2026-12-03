@@ -1,4 +1,4 @@
-﻿<p align="center"><img src="resale-helper/icons/logo.png" width="160" alt="Sell_China 로고"></p>
+<p align="center"><img src="resale-helper/icons/logo.png" width="160" alt="Sell_China 로고"></p>
 
 # Sell_China — 중국 상품 번역·마진 도우미 (크롬 확장)
 
