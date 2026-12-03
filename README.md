@@ -11,6 +11,9 @@
 - **마진 계산**: 위안화 가격 + 카드 수수료 + 배송비 + 관부가세(예상) + 사이트 수수료로 판매가·순이익·마진율 계산, 설정 저장·불러오기
 - **공동구매**: 한 박스의 총원가를 개수로 나눠 개당 원가·판매가·순이익 계산
 
+<p align="center"><img src="docs/screenshot-panel.png" width="360" alt="Sell_China 사이드 패널 화면 (마진 계산 탭)"></p>
+<p align="center"><sub>사이드 패널 화면 — 위쪽 [영역 선택]·[페이지 번역] 버튼, [마진 계산]·[영역 해석] 탭</sub></p>
+
 👉 **기능별 자세한 설명은 [resale-helper/README.md](resale-helper/README.md)** 를 보세요.
 
 ## 설치 시나리오 — 처음부터 첫 번역까지
@@ -78,6 +81,16 @@
 6. **[이 가격으로 계산]** → **[마진 계산]** 탭으로 이동하고 상품가가 채워집니다.
 7. 빨간 **\*** 칸(환율, 실무게, 목표 마진율)을 채우면 **총원가 → 사이트 수수료 → 순이익 → 판매가 → 실제 마진율**이 바로 나옵니다.
    - 수수료·배송비를 맞춘 뒤 **저장 이름**을 넣고 **[설정 저장]** 하면 다음 상품부터는 **[설정 불러오기]** 로 한 번에 채울 수 있습니다.
+
+### 바로 실행해 볼 상품 링크 (RedNote)
+설치를 마쳤다면 아래 두 페이지에서 5단계를 그대로 따라 해 보세요.
+
+1. [RedNote 상품 게시글 ①](https://www.rednote.com/discovery/item/6aebf2bd0000000016011fde?xsec_token=AB3PTgHhSIaeHG88jYUhhl_nQe0p8nZVDQLSZqjtTDkEQ=&xsec_source=pc_user)
+2. [RedNote 상품 게시글 ②](https://www.rednote.com/discovery/item/6b093809000000002a00e5d1?xsec_token=ABG9GweCT4unWilGmRolocbDmYZd9LkaPQJQ0Ep5Y1QVk=&xsec_source=pc_user)
+
+- 게시글 사진에서 **가격·구성이 적힌 부분**을 [영역 선택]으로 드래그 → [분석]
+- RedNote는 로그인 창이 먼저 뜰 수 있습니다. 창을 닫거나 로그인한 뒤 사진이 보이는 상태에서 선택하세요.
+- 사진을 넘기는 게시글은 원하는 사진을 화면에 띄운 다음 영역을 고르세요 (박스는 지금 보이는 화면을 찍습니다).
 
 ### 다음부터는
 `OCR서버_켜기.bat` 실행 → 상품 페이지에서 고래 아이콘 → [영역 선택] → [분석]. 끝!
