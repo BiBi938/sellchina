@@ -105,7 +105,10 @@ const ctx = {
   console: { log() {}, error() {}, warn() {} },
   AbortSignal,
   self: {},
-  Translator: { availability: async () => "available", create: async () => ({ translate: async (s) => `[번역]${s}` }) },
+  Translator: {
+    availability: async (o) => (o.sourceLanguage === "zh-Hant" && ctx.__noHant ? "unavailable" : "available"),
+    create: async (o) => ({ translate: async (s) => (o.sourceLanguage === "zh-Hant" ? `[번체]${s}` : `[번역]${s}`) }),
+  },
   fetch: async () => ({ ok: true, json: async () => ({ lines: ["隐藏款 半168", "🍑下单", "M 52cm"], ocr: true }) }),
 };
 ctx.self = ctx;
@@ -113,7 +116,7 @@ vm.createContext(ctx);
 for (const f of ["glossary-data.js", "glossary.js", "llm.js", "free-ocr.js"]) {
   vm.runInContext(fs.readFileSync(`${R}/${f}`, "utf8").replace(/if \(typeof (module|DEFAULT_GLOSSARY_TEXT)[\s\S]*?\n\}\n?/g, ""), ctx, { filename: f });
 }
-vm.runInContext("globalThis.__t = { parseTranslation, translateImageFree, translateZhToKo, applyGlossary, LlmError };", ctx);
+vm.runInContext("globalThis.__t = { parseTranslation, translateImageFree, translateZhToKo, applyGlossary, LlmError, fixRmbPrice, extractPrices };", ctx);
 const t = ctx.__t;
 const pr = t.parseTranslation('```json\n{"lines":[{"src":"价格","ko":"가격"}],"prices_yuan":[{"label":"본품","value":168}]}\n```');
 ok(pr.prices_yuan[0].value === 168, "Claude 응답: 코드블록 표시 제거 후 파싱");
@@ -134,6 +137,30 @@ ok(seg[0] === "특육(1/6사이즈) 인형 헤드 [번역]，很新" && seg[1] =
 const nl = await t.translateZhToKo(["第一行\n\n  第二行\r\nabc"]);
 ok(nl[0] === "[번역]第一行\n\n  [번역]第二行\r\nabc", "한 덩어리 안의 줄바꿈·들여쓰기는 그대로 두고 줄마다 번역", nl[0]);
 ok(t.applyGlossary("特六 企划 款式 指路官号 隐藏") === "특육(1/6사이즈) 제작 예정 구성 공식계정 안내 히든", "새 용어 (特六·企划·款式·指路官号·隐藏)", t.applyGlossary("特六 企划 款式 指路官号 隐藏"));
+
+// 번체로 읽힌 사진은 번체 번역기로, 번체 번역기가 없으면 일반 중국어로
+ctx.fetch = async () => ({ ok: true, json: async () => ({ lines: ["喚名歸來"], script: "tra" }) });
+const tra = await t.translateImageFree("x", "http://127.0.0.1:8765");
+ok(tra.lines[0].ko === "[번체]喚名歸來", "OCR이 번체로 읽으면 번체(zh-Hant) 번역기 사용", tra.lines[0].ko);
+ctx.__noHant = true;
+vm.runInContext("for (const k in translatorPromises) delete translatorPromises[k];", ctx);
+const tra2 = await t.translateImageFree("x", "http://127.0.0.1:8765");
+ok(tra2.lines[0].ko === "[번역]喚名歸來", "번체 번역기를 못 쓰면 일반 중국어 번역기로", tra2.lines[0].ko);
+
+// RMB 가격 OCR 오인식 보정 (명조체 숫자·단위)
+const rmbCases = [
+  ["随机单盒 99RNB", "随机单盒 99RMB"],
+  ["三天后恢复109RVB/盒。", "三天后恢复109RMB/盒。"],
+  ["端盒 G3ORNB", "端盒 630RMB"],
+  ["ALLIN全套 G98RMB", "ALLIN全套 698RMB"],
+  ["ALLIN全套", "ALLIN全套"],
+  ["SALE RMB", "SALE RMB"],
+  ["12.5 rmb", "12.5RMB"],
+];
+for (const [src, want] of rmbCases) ok(t.fixRmbPrice(src) === want, `RMB 보정: ${src} → ${want}`, t.fixRmbPrice(src));
+const rp = t.extractPrices([{ src: "端盒 630RMB", ko: "엔드박스 630RMB" }, { src: "单盒 ¥99", ko: "단품 ¥99" }]);
+ok(rp.length === 2 && rp[0].value === 630 && rp[0].label === "엔드박스" && rp[1].value === 99, "RMB 가격도 위안 가격으로 추출", rp);
+ok(t.applyGlossary("随机单盒 明盒 端盒 原价 常规 ALLIN全套") === "랜덤 단품 지정 단품 엔드박스 정가 일반 올인 구성 풀세트", "블라인드박스 판매 용어", t.applyGlossary("随机单盒 明盒 端盒 原价 常规 ALLIN全套"));
 
 console.log(fails ? `\n${fails}개 실패` : "\n모두 통과");
 process.exitCode = fails ? 1 : 0;

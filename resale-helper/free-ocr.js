@@ -6,7 +6,7 @@ const DEFAULT_OCR_URL = "http://127.0.0.1:8765";
 const OCR_TIMEOUT_MS = 120000; // CPU에서 큰 이미지는 수십 초 걸릴 수 있다
 const HAN_RE = /[一-鿿]/;
 
-let translatorPromise = null; // 번역기는 한 번 만들어 계속 쓴다
+const translatorPromises = {}; // 원문 언어별 번역기 ("zh" 간체, "zh-Hant" 번체). 한 번 만들어 계속 쓴다
 
 /**
  * 크롬 내장 번역기(중국어 → 한국어)를 준비한다.
@@ -14,13 +14,13 @@ let translatorPromise = null; // 번역기는 한 번 만들어 계속 쓴다
  * 그래서 버튼 클릭 핸들러에서 다른 await보다 먼저 호출한다.
  * @param {(msg: string) => void} [onStatus]
  */
-function prepareTranslator(onStatus) {
-  if (translatorPromise) return translatorPromise;
-  translatorPromise = (async () => {
+function prepareTranslator(onStatus, source = "zh") {
+  if (translatorPromises[source]) return translatorPromises[source];
+  const promise = (translatorPromises[source] = (async () => {
     if (!("Translator" in self)) {
       throw new LlmError("TRANSLATOR", "크롬 내장 번역을 쓸 수 없습니다 — PC용 크롬 138 이상이 필요합니다");
     }
-    const opts = { sourceLanguage: "zh", targetLanguage: "ko" };
+    const opts = { sourceLanguage: source, targetLanguage: "ko" };
     const availability = await Translator.availability(opts);
     if (availability === "unavailable") {
       throw new LlmError("TRANSLATOR", "이 PC의 크롬에서는 중국어→한국어 내장 번역을 쓸 수 없습니다");
@@ -33,10 +33,12 @@ function prepareTranslator(onStatus) {
         });
       },
     });
-  })();
+  })());
   // 실패하면 다음 클릭 때 다시 시도할 수 있게 비운다
-  translatorPromise.catch(() => (translatorPromise = null));
-  return translatorPromise;
+  promise.catch(() => {
+    if (translatorPromises[source] === promise) delete translatorPromises[source];
+  });
+  return promise;
 }
 
 /**
@@ -45,8 +47,16 @@ function prepareTranslator(onStatus) {
  * @param {string[]} lines
  * @param {(msg: string) => void} [onStatus]
  */
-async function translateZhToKo(lines, onStatus) {
-  const translator = await prepareTranslator(onStatus);
+async function translateZhToKo(lines, onStatus, source = "zh") {
+  let translator;
+  try {
+    translator = await prepareTranslator(onStatus, source);
+  } catch (err) {
+    // 번체 번역기를 못 쓰면 일반 중국어 번역기로 한다
+    if (source === "zh") throw err;
+    console.error(`${source} 번역기 준비 실패, zh로 번역:`, err);
+    translator = await prepareTranslator(onStatus, "zh");
+  }
   const out = [];
   for (const line of lines) {
     // 크롬 번역은 줄바꿈을 없애므로, 한 덩어리 안의 줄바꿈은 그대로 두고 줄마다 따로 번역한다
@@ -104,7 +114,10 @@ async function ocrImage(base64Png, serverUrl) {
     throw new LlmError("OCR_SERVER", `OCR 실패 (${res.status}) — 잠시 후 다시 시도하세요`, { status: res.status });
   }
   const data = await res.json();
-  return Array.isArray(data.lines) ? data.lines.map(String) : [];
+  return {
+    lines: Array.isArray(data.lines) ? data.lines.map(String) : [],
+    script: data.script === "tra" ? "tra" : "sim", // 번체로 읽었으면 "tra"
+  };
 }
 
 /**
@@ -115,20 +128,36 @@ function fixYuanSign(line) {
   return line.replace(/(^|[\s价:：])[半羊Yy]\s*(?=\d)/g, "$1¥");
 }
 
+// 가격 숫자 자리에서 OCR이 숫자 대신 잘못 고르는 비슷한 모양의 글자 (명조체 6→G, 0→O 등)
+const DIGIT_LOOKALIKE = { G: "6", b: "6", O: "0", o: "0", D: "0", Q: "0", I: "1", l: "1", "|": "1", Z: "2", z: "2", S: "5", s: "5", B: "8" };
+
 /**
- * 줄에서 위안화 가격을 찾는다. "¥168", "￥168.5", "168元", "168块" 형태.
+ * "RMB" 가격의 OCR 오인식을 바로잡는다. 단위가 RNB·RVB·RWB로 읽히거나 숫자가 G3O처럼 읽힌 경우.
+ * 숫자 자리에 진짜 숫자가 하나 이상 있을 때만 고친다 (ALLIN 같은 영어 단어는 건드리지 않음).
+ * 예: "G3ORNB" → "630RMB", "109RVB/盒" → "109RMB/盒", "G98RMB" → "698RMB"
+ */
+function fixRmbPrice(line) {
+  return line.replace(/(^|[^A-Za-z0-9])([0-9GbOoDQIl|ZzSsB]{1,7}(?:\.[0-9GbOoDQIl|ZzSsB]{1,2})?)\s*R\s*[MNVW]\s*B(?![A-Za-z])/gi, (all, pre, num) => {
+    if (!/\d/.test(num)) return all;
+    const digits = num.replace(/[^0-9.]/g, (c) => DIGIT_LOOKALIKE[c] ?? c);
+    return /^\d+(\.\d+)?$/.test(digits) ? `${pre}${digits}RMB` : all;
+  });
+}
+
+/**
+ * 줄에서 위안화 가격을 찾는다. "¥168", "￥168.5", "168元", "168块", "168RMB" 형태.
  * 항목 이름은 그 줄의 번역문에서 가격 부분을 뺀 것으로 한다.
  */
 function extractPrices(lines) {
   const prices = [];
-  const priceRe = /[¥￥]\s*(\d+(?:\.\d+)?)|(\d+(?:\.\d+)?)\s*(?:元|块)/g;
+  const priceRe = /[¥￥]\s*(\d+(?:\.\d+)?)|(\d+(?:\.\d+)?)\s*(?:元|块|RMB|rmb)/g;
   for (const { src, ko } of lines) {
     for (const m of src.matchAll(priceRe)) {
       const value = Number(m[1] ?? m[2]);
       if (!Number.isFinite(value) || value <= 0) continue;
       const label =
         ko
-          .replace(/[¥￥]\s*\d+(?:\.\d+)?|\d+(?:\.\d+)?\s*(?:元|위안|块)/g, "")
+          .replace(/[¥￥]\s*\d+(?:\.\d+)?|\d+(?:\.\d+)?\s*(?:元|위안|块|RMB|rmb)/g, "")
           .replace(/[\s:：,，]+$/g, "")
           .trim() || "가격";
       prices.push({ label, value });
@@ -148,15 +177,18 @@ async function translateImageFree(base64Png, serverUrl, onStatus) {
   // 번역기 준비를 먼저 시작해 둔다 (클릭 직후여야 모델 내려받기가 허용됨)
   const translatorReady = prepareTranslator(onStatus);
   translatorReady.catch(() => {}); // 처리하지 않은 거부 경고 방지 (아래에서 await로 처리)
+  prepareTranslator(undefined, "zh-Hant").catch(() => {}); // 번체로 읽힐 때를 대비해 같이 준비 (실패하면 zh로 번역)
 
   onStatus?.("글자 읽는 중... (OCR)");
-  const rawLines = (await ocrImage(base64Png, url)).map(fixYuanSign);
+  const ocr = await ocrImage(base64Png, url);
+  const rawLines = ocr.lines.map(fixYuanSign).map(fixRmbPrice);
+  const source = ocr.script === "tra" ? "zh-Hant" : "zh";
 
   const lines = [];
   if (rawLines.length > 0) {
     await translatorReady;
     onStatus?.("번역 중...");
-    const ko = await translateZhToKo(rawLines, onStatus);
+    const ko = await translateZhToKo(rawLines, onStatus, source);
     rawLines.forEach((src, i) => lines.push({ src, ko: ko[i] }));
   }
   return { lines, prices_yuan: extractPrices(lines) };

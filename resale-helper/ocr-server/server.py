@@ -1,6 +1,6 @@
 """
 무료 OCR 서버 (내 PC에서만 실행, 인터넷으로 사진을 보내지 않음)
-- EasyOCR로 사진 속 중국어(간체)·영어·숫자를 읽어 줄 단위로 돌려준다.
+- EasyOCR로 사진 속 중국어(간체, 확신도가 낮으면 번체로 한 번 더)·영어·숫자를 읽어 줄 단위로 돌려준다.
 - 번역은 하지 않는다. 번역은 확장 프로그램이 크롬 내장 번역으로 한다.
 
 실행: OCR서버_켜기.bat 더블클릭
@@ -27,23 +27,32 @@ MIN_CONFIDENCE = 0.1  # 이보다 확신이 낮은 조각은 버린다 (잡음)
 # 처음에 못 읽었을 때 다시 시도: 짧은 변이 이 값보다 작으면 더 키운다 (최대 RETRY_MAX_SCALE배)
 RETRY_MIN_SIDE = int(os.environ.get('OCR_RETRY_MIN_SIDE', '240'))
 RETRY_MAX_SCALE = float(os.environ.get('OCR_RETRY_MAX_SCALE', '4'))
+# 간체로 읽은 결과의 평균 확신도가 이보다 낮으면 번체 모델로 한 번 더 읽어 더 확실한 쪽을 쓴다
+TRA_RETRY_CONF = float(os.environ.get('OCR_TRA_RETRY_CONF', '0.5'))
 MAX_IMAGE_BYTES = 20 * 1024 * 1024
 
 app = FastAPI(title='중국 상품 OCR 서버')
 _lock = threading.Lock()  # EasyOCR은 한 번에 하나씩 처리
-_reader = None
+_reader = None      # 간체(ch_sim) + 영어
+_reader_tra = None  # 번체(ch_tra) + 영어 — EasyOCR은 간체·번체를 한 리더에 같이 못 넣는다
 _device = 'cpu'
 
 
 def load_reader():
-    global _reader, _device
+    global _reader, _reader_tra, _device
     import torch
     import easyocr
     _device = 'cuda' if torch.cuda.is_available() else 'cpu'
     print('OCR 준비 중... 처음 한 번은 중국어 인식 모델을 내려받아 1~2분 걸립니다.')
     # EasyOCR에서 중국어 간체(ch_sim)는 영어(en)와만 함께 쓸 수 있다.
     _reader = easyocr.Reader(['ch_sim', 'en'], gpu=_device == 'cuda', verbose=False)
-    print(f'OCR 준비 완료 ({_device})')
+    print('번체 모델 준비 중... 처음 한 번은 번체 인식 모델을 내려받습니다.')
+    try:
+        _reader_tra = easyocr.Reader(['ch_tra', 'en'], gpu=_device == 'cuda', verbose=False)
+    except Exception as e:  # 번체를 못 불러와도 간체로는 계속 동작한다
+        print(f'번체 모델을 불러오지 못해 간체로만 읽습니다: {e}')
+        _reader_tra = None
+    print(f'OCR 준비 완료 ({_device}, 간체{" + 번체" if _reader_tra else ""})')
 
 
 def group_rows(results):
@@ -111,18 +120,41 @@ def ocr_variants(img):
     yield '민감하게', _pad(gray_big), {'text_threshold': 0.5, 'low_text': 0.3}
 
 
-def read_lines(img):
-    img = img.convert('RGB')
-    lines = group_rows(_reader.readtext(_to_bgr(_resize(img, OCR_SCALE)), detail=1))
+def _read(reader, arr, **opts):
+    """(줄 목록, 남긴 조각들의 평균 확신도)"""
+    results = reader.readtext(arr, detail=1, **opts)
+    kept = [conf for _, text, conf in results if (text or '').strip() and conf >= MIN_CONFIDENCE]
+    return group_rows(results), (sum(kept) / len(kept) if kept else 0.0)
+
+
+def read_with(reader, img):
+    """한 리더로 읽는다. 한 줄도 못 읽으면 보정한 이미지로 다시 시도한다 (못 찾을 때만 하므로 평소 속도는 그대로).
+    (줄 목록, 평균 확신도, 다시 읽은 방식 이름 또는 None)"""
+    lines, conf = _read(reader, _to_bgr(_resize(img, OCR_SCALE)))
     if lines:
-        return lines
-    # 한 줄도 못 읽었으면 보정한 이미지로 다시 시도한다 (못 찾을 때만 하므로 평소 속도는 그대로)
+        return lines, conf, None
     for name, variant, opts in ocr_variants(img):
-        lines = group_rows(_reader.readtext(_to_bgr(variant), detail=1, **opts))
+        lines, conf = _read(reader, _to_bgr(variant), **opts)
         if lines:
-            print(f'  처음엔 글자를 못 찾아 "{name}" 방식으로 다시 읽음')
-            return lines
-    return []
+            return lines, conf, name
+    return [], 0.0, None
+
+
+def read_lines(img):
+    """간체로 먼저 읽고, 못 읽었거나 확신도가 낮으면 번체로 한 번 더 읽어 확신도가 높은 쪽을 쓴다.
+    (줄 목록, 'sim' 또는 'tra')"""
+    img = img.convert('RGB')
+    lines, conf, how = read_with(_reader, img)
+    if how:
+        print(f'  처음엔 글자를 못 찾아 "{how}" 방식으로 다시 읽음')
+    script = 'sim'
+    if _reader_tra is not None and (not lines or conf < TRA_RETRY_CONF):
+        t_lines, t_conf, t_how = read_with(_reader_tra, img)
+        pick = bool(t_lines) and t_conf > conf
+        print(f'  간체 확신도 {conf:.2f} → 번체로 다시 읽음: 확신도 {t_conf:.2f} → {"번체" if pick else "간체"} 결과 사용')
+        if pick:
+            lines, script = t_lines, 'tra'
+    return lines, script
 
 
 class OcrReq(BaseModel):
@@ -131,7 +163,8 @@ class OcrReq(BaseModel):
 
 @app.get('/health')
 def health():
-    return {'ok': True, 'ocr': _reader is not None, 'langs': ['ch_sim', 'en'], 'device': _device}
+    langs = ['ch_sim', 'en'] + (['ch_tra'] if _reader_tra is not None else [])
+    return {'ok': True, 'ocr': _reader is not None, 'langs': langs, 'device': _device}
 
 
 @app.post('/ocr')
@@ -149,10 +182,11 @@ def ocr(req: OcrReq):
         raise HTTPException(400, '이미지를 열 수 없습니다')
     started = time.time()
     with _lock:
-        lines = read_lines(img)
+        lines, script = read_lines(img)
     # 검은 창에서 요청이 들어왔는지 바로 볼 수 있게 남긴다
-    print(f'[{time.strftime("%H:%M:%S")}] 사진 {img.width}x{img.height} → {len(lines)}줄 읽음 ({time.time() - started:.1f}초)')
-    return {'lines': lines}
+    kind = '번체' if script == 'tra' else '간체'
+    print(f'[{time.strftime("%H:%M:%S")}] 사진 {img.width}x{img.height} → {len(lines)}줄 읽음 ({kind}, {time.time() - started:.1f}초)')
+    return {'lines': lines, 'script': script}
 
 
 if __name__ == '__main__':

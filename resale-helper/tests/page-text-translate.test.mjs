@@ -50,7 +50,7 @@ try {
   fs.writeFileSync(`${S}/f3b.png`, Buffer.from(shot, 'base64'));
 
   // 크롬 내장 번역을 쓸 수 없는 경우 → 원래 안내(한자 30% 초과)로 대체
-  const fb = await ev(`(async () => { delete window.Translator; translatorPromise = null;
+  const fb = await ev(`(async () => { delete window.Translator; for (const k in translatorPromises) delete translatorPromises[k];
     const sec = buildPageTextSection('全新未拆封\\n正品保证'); await new Promise(r => setTimeout(r, 300));
     return { cls: sec.querySelector('.warn') ? 'warn' : '', text: sec.querySelector('.warn')?.textContent || '', body: sec.querySelector('.page-text-body').textContent }; })()`);
   ok(fb.cls === 'warn' && fb.text.startsWith('크롬 번역이 아직 끝나지 않았을 수 있음') && fb.body.includes('全新未拆封'),
